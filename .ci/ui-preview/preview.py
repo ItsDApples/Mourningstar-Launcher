@@ -21,6 +21,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data))); self.end_headers(); self.wfile.write(data)
     def do_GET(self):
         path = urlparse(self.path).path
+        if path == "/favicon.ico":
+            self.send_response(204); self.end_headers(); return
         if path in ("/", "/index.html"):
             html = (WEB / "index.html").read_text(encoding="utf-8")
             html = html.replace(ANCHOR, '<script src="__mock.js"></script>\n  ' + ANCHOR)
