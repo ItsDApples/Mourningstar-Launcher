@@ -1,0 +1,83 @@
+# -*- coding: utf-8 -*-
+"""Cloud screenshot preview for the new Tauri web UI (mock bridge; preview-only)."""
+import argparse, sys, threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlparse
+
+import json
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+WEB = ROOT / "web"
+ANCHOR = '<script src="app.js"></script>'
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args): pass
+    def _send(self, data: bytes, ctype: str):
+        self.send_response(200)
+        self.send_header("Content-Type", ctype); self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(data))); self.end_headers(); self.wfile.write(data)
+    def do_GET(self):
+        path = urlparse(self.path).path
+        if path in ("/", "/index.html"):
+            html = (WEB / "index.html").read_text(encoding="utf-8")
+            html = html.replace(ANCHOR, '<script src="__mock.js"></script>\n  ' + ANCHOR)
+            self._send(html.encode("utf-8"), "text/html; charset=utf-8"); return
+        if path == "/__mock.js":
+            self._send((HERE / "mock.js").read_bytes(), "application/javascript; charset=utf-8"); return
+        rel = path.lstrip("/")
+        target = (WEB / rel).resolve()
+        try: target.relative_to(WEB.resolve())
+        except ValueError: self.send_error(403); return
+        if not target.is_file(): self.send_error(404); return
+        ctype = {".js": "application/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".html": "text/html; charset=utf-8"}.get(target.suffix.lower(), "application/octet-stream")
+        self._send(target.read_bytes(), ctype)
+
+
+def main():
+    ap = argparse.ArgumentParser(); ap.add_argument("--out", default="ui-preview-shots"); args = ap.parse_args()
+    out = Path(args.out).resolve(); out.mkdir(parents=True, exist_ok=True)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_address[1]}/"
+    from playwright.sync_api import sync_playwright
+    results, errors = [], []
+    with sync_playwright() as p:
+        browser = p.chromium.launch(channel="chrome", headless=True, args=["--force-device-scale-factor=1"])
+        ctx = browser.new_context(viewport={"width": 1180, "height": 790}, device_scale_factor=1, locale="zh-CN")
+        page = ctx.new_page()
+        page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
+        page.on("console", lambda m: errors.append("console: " + m.text) if m.type == "error" else None)
+        page.goto(base, wait_until="load"); page.wait_for_timeout(1200)
+        # main view with a selected mod
+        page.locator('.mod-row[data-name="Enhanced Weapon Info"]').first.click(); page.wait_for_timeout(450)
+        page.screenshot(path=str(out / "01-mods-1180x790.png"))
+        results.append({"shot": "01-mods-1180x790.png", "state": page.evaluate("""() => ({
+            countOn: document.getElementById('countOn').textContent,
+            countOff: document.getElementById('countOff').textContent,
+            selected: !!document.querySelector('.mod-row.selected'),
+            detailTitle: (document.querySelector('.detail-head h3') || {}).textContent || '',
+            stats: document.getElementById('stats').textContent,
+            calls: window.__PREVIEW_CALLS__.slice()
+        })""")})
+        for view, name in [("profiles", "02-profiles-1180x790.png"), ("backups", "03-backups-1180x790.png"), ("logs", "04-logs-1180x790.png"), ("settings", "05-settings-1180x790.png")]:
+            page.locator(f'.nav-btn[data-view="{view}"]').click(); page.wait_for_timeout(550)
+            if view == "logs":
+                page.locator('#logFilters button[data-level="error"]').click(); page.wait_for_timeout(200)
+            page.screenshot(path=str(out / name))
+            results.append({"shot": name, "state": page.evaluate("() => ({ active: (document.querySelector('.view.active') || {}).id, title: document.getElementById('viewTitle').textContent })")})
+        browser.close()
+    (out / "preview-report.json").write_text(json.dumps({"results": results, "errors": errors}, ensure_ascii=False, indent=2), encoding="utf-8")
+    server.shutdown()
+    print("errors:", errors)
+    bad = [r for r in results if r.get("state", {}).get("countOn") not in (None, "8") or (r["shot"].startswith("01-") and r["state"].get("detailTitle") != "增强武器信息")]
+    if bad or errors:
+        print("BAD", json.dumps(bad, ensure_ascii=False)); return 1
+    print("OK", len(results), "screenshots")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
