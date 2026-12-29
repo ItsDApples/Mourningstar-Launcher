@@ -172,7 +172,7 @@ internal static class Program
 
     private static object Simulate(Workspace ws, bool running)
     {
-        try { ws.SetSimulatedGameRunning(running); return new { ok = true, running; } }
+        try { ws.SetSimulatedGameRunning(running); return new { ok = true, running }; }
         catch (Exception ex) { return new { ok = false, error = ex.Message }; }
     }
 
