@@ -3,7 +3,7 @@
 //! 通信协议：stdin/stdout 每行一个 JSON，`{id,method,params}` → `{id,ok,result|error}`。
 
 use serde_json::Value;
-use std::path::PathBuf;
+use std::path::Path;
 use std::sync::Mutex;
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_shell::process::{CommandChild, CommandEvent};
@@ -18,7 +18,7 @@ pub struct Host {
 
 impl Host {
     fn reset(&mut self) {
-        if let Some(mut child) = self.child.take() {
+        if let Some(child) = self.child.take() {
             let _ = child.kill();
         }
         self.rx = None;
@@ -108,7 +108,7 @@ impl Host {
     }
 }
 
-fn path_to_string(p: &PathBuf) -> String {
+fn path_to_string(p: &Path) -> String {
     p.to_string_lossy().to_string()
 }
 
