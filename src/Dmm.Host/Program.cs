@@ -1,0 +1,201 @@
+using System.Diagnostics;
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using Dmm.Core;
+
+namespace Dmm.Host;
+
+/// <summary>
+/// Tauri sidecar 入口：按行读取 JSON-RPC（stdin），执行 C# 核心逻辑，再按行写回 JSON（stdout）。
+/// 任何日志/异常都不会写到 stdout；stdout 只输出一行一个响应，保证 Rust 侧解析稳定。
+/// </summary>
+internal static class Program
+{
+    private static readonly JsonSerializerOptions Compact = new(JsonDefaults.Options) { WriteIndented = false };
+
+    [STAThread]
+    private static int Main(string[] args)
+    {
+        try { Console.InputEncoding = new UTF8Encoding(false); Console.OutputEncoding = new UTF8Encoding(false); } catch { }
+        Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+        Application.EnableVisualStyles();
+        foreach (var i in Enumerable.Range(0, Math.Max(0, args.Length - 1)))
+            if (args[i] == "--resource-dir") Environment.SetEnvironmentVariable("DMM_RESOURCE_DIR", args[i + 1]);
+        var dataDir = ResolveDataDir(args);
+        var ws = new Workspace(dataDir, ResolvePayloadDir());
+        string? line;
+        while ((line = Console.In.ReadLine()) != null)
+        {
+            if (string.IsNullOrWhiteSpace(line)) continue;
+            long id = 0;
+            try
+            {
+                using var doc = JsonDocument.Parse(line);
+                var root = doc.RootElement;
+                if (root.TryGetProperty("id", out var idEl)) id = idEl.GetInt64();
+                var method = root.TryGetProperty("method", out var mEl) ? (mEl.GetString() ?? "") : "";
+                var prms = root.TryGetProperty("params", out var pEl) ? pEl : default;
+                if (method == "exit") break;
+                var result = Dispatch(ws, method, prms);
+                Write(new { id, ok = true, result });
+            }
+            catch (Exception ex)
+            {
+                Write(new { id, ok = false, error = ex.Message });
+            }
+        }
+        return 0;
+    }
+
+    private static void Write(object payload)
+    {
+        Console.Out.WriteLine(JsonSerializer.Serialize(payload, Compact));
+        Console.Out.Flush();
+    }
+
+    private static string ResolveDataDir(string[] args)
+    {
+        for (var i = 0; i < args.Length - 1; i++) if (args[i] == "--data-dir") return args[i + 1];
+        var env = Environment.GetEnvironmentVariable("DMM_DATA_DIR");
+        if (!string.IsNullOrWhiteSpace(env)) return env;
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DarktideModManagerTauri");
+    }
+
+    private static string? ResolvePayloadDir()
+    {
+        var env = Environment.GetEnvironmentVariable("DMM_DMF_PAYLOAD");
+        if (!string.IsNullOrWhiteSpace(env) && Directory.Exists(env)) return env;
+        var res = Environment.GetEnvironmentVariable("DMM_RESOURCE_DIR");
+        if (!string.IsNullOrWhiteSpace(res))
+        {
+            foreach (var candidate in new[] { Path.Combine(res, "dmf_payload"), Path.Combine(res, "resources", "dmf_payload") })
+                if (Directory.Exists(candidate)) return candidate;
+        }
+        return null;
+    }
+
+    private static string Str(JsonElement p, string name, string fallback = "") =>
+        p.ValueKind == JsonValueKind.Object && p.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? (v.GetString() ?? fallback) : fallback;
+
+    private static bool Bool(JsonElement p, string name, bool fallback = false) =>
+        p.ValueKind == JsonValueKind.Object && p.TryGetProperty(name, out var v) && v.ValueKind is JsonValueKind.True or JsonValueKind.False ? v.GetBoolean() : fallback;
+
+    private static int Int(JsonElement p, string name, int fallback = 0) =>
+        p.ValueKind == JsonValueKind.Object && p.TryGetProperty(name, out var v) && v.TryGetInt32(out var n) ? n : fallback;
+
+    private static List<string> StrList(JsonElement p, string name)
+    {
+        var list = new List<string>();
+        if (p.ValueKind == JsonValueKind.Object && p.TryGetProperty(name, out var arr) && arr.ValueKind == JsonValueKind.Array)
+            foreach (var item in arr.EnumerateArray())
+                if (item.ValueKind == JsonValueKind.String && item.GetString() is { } s) list.Add(s);
+        return list;
+    }
+
+    private static object Dispatch(Workspace ws, string method, JsonElement p) => method switch
+    {
+        "ping" => new { ok = true, name = Constants.AppName, version = Constants.Version, engine = Constants.Engine },
+        "status" => ws.Status(),
+        "get_mods" => new { mods = ws.ScanMods() },
+        "get_mod_detail" => ws.GetModDetail(Str(p, "name")),
+        "set_order" => ws.WithWriteGuard<object>(() =>
+        {
+            var list = StrList(p, "mods");
+            ws.SetLoadOrder(list);
+            return new { ok = true, enabled = Workspace.EnabledNames(ws.ReadLoadOrder()) };
+        }),
+        "toggle_mod" => new { ok = ws.ToggleModPersistent(Str(p, "name")) },
+        "set_note" => new { ok = ws.SetNote(Str(p, "name"), Str(p, "note")) },
+        "rebuild_order" => ws.RebuildLoadOrder(Bool(p, "addNew", false), Bool(p, "stripComments", true)),
+        "detect_game_dir" => new { ok = true, dir = ws.DetectGameDir() ?? "", candidates = ws.DiagnoseGameDirCandidates().Select(c => new { source = c.Label, path = c.Path, exists = c.Exists, valid = c.Valid }) },
+        "set_game_dir" => new { ok = ws.SetGameDir(Str(p, "path")) },
+        "pick_folder" => PickFolder(),
+        "get_profiles" => new { profiles = ws.GetProfiles() },
+        "save_profile" => SaveProfile(ws, Str(p, "name")),
+        "apply_profile" => ApplyProfile(ws, Str(p, "name")),
+        "delete_profile" => new { ok = ws.DeleteProfile(Str(p, "name")) },
+        "get_backups" => new { backups = ws.GetBackups() },
+        "create_backup" => new { ok = true, backup = ws.CreateBackup("manual", "snapshot") },
+        "restore_backup" => ws.RestoreBackup(Str(p, "id")),
+        "delete_backup" => new { ok = ws.DeleteBackup(Str(p, "id")) },
+        "backup_contents" => ws.GetBackupContents(Str(p, "id")),
+        "get_dmf" => ws.GetDmfState(),
+        "install_dmf" => ws.InstallDmf(Bool(p, "force", false)),
+        "patch_toggle" => ws.ToggleDmfPatch(Bool(p, "enable", true)),
+        "launch_game" => ws.LaunchGame(),
+        "terminate_game" => ws.TerminateGame(),
+        "simulate_game" => Simulate(ws, Bool(p, "running", false)),
+        "get_process_info" => ws.GetGameProcessInfo(),
+        "read_logs" => ws.ReadLatestLogs(Int(p, "tail", 500)),
+        "open_folder" => OpenFolder(ws, Str(p, "which", "data")),
+        "open_url" => OpenUrl(Str(p, "url")),
+        "import_archive" => Import(ws, Str(p, "fileName"), Str(p, "base64"), Str(p, "mode", "auto")),
+        "export_pack" => ws.ExportPack(Str(p, "mode", "enabled")),
+        "delete_mod" => ws.DeleteMod(Str(p, "name")),
+        _ => throw new NotSupportedException("未知方法: " + method),
+    };
+
+    private static object PickFolder()
+    {
+        using var dialog = new FolderBrowserDialog
+        {
+            Description = "选择暗潮游戏目录（包含 bundle 或 mods 的那一层）",
+            UseDescriptionForTitle = true,
+            ShowNewFolderButton = false,
+        };
+        return dialog.ShowDialog() == DialogResult.OK
+            ? (object)new { ok = true, path = dialog.SelectedPath }
+            : new { ok = false, cancelled = true };
+    }
+
+    private static object SaveProfile(Workspace ws, string name)
+    {
+        try
+        {
+            var profile = ws.SaveProfile(name);
+            return new { ok = true, profile };
+        }
+        catch (Exception ex) { return new { ok = false, error = ex.Message }; }
+    }
+
+    private static object ApplyProfile(Workspace ws, string name)
+    {
+        var profile = ws.GetProfiles().FirstOrDefault(x => x.Name == name) ?? ws.GetProfiles().FirstOrDefault(x => Path.GetFileNameWithoutExtension(x.Name) == name);
+        if (profile == null) return new { ok = false, error = "预设不存在" };
+        return ws.WithWriteGuard<object>(() =>
+        {
+            ws.SetLoadOrder(profile.Mods);
+            return new { ok = true, enabled = Workspace.EnabledNames(ws.ReadLoadOrder()) };
+        });
+    }
+
+    private static object Simulate(Workspace ws, bool running)
+    {
+        try { ws.SetSimulatedGameRunning(running); return new { ok = true, running; } }
+        catch (Exception ex) { return new { ok = false, error = ex.Message }; }
+    }
+
+    private static object OpenFolder(Workspace ws, string which)
+    {
+        ws.OpenFolder(which);
+        return new { ok = true };
+    }
+
+    private static object OpenUrl(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")) return new { ok = false, error = "仅支持 http/https 链接" };
+        try { Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }); return new { ok = true }; }
+        catch (Exception ex) { return new { ok = false, error = ex.Message }; }
+    }
+
+    private static object Import(Workspace ws, string fileName, string base64, string mode)
+    {
+        try
+        {
+            var bytes = Convert.FromBase64String(base64);
+            return ws.ImportArchive(Path.GetFileName(fileName), bytes, mode);
+        }
+        catch (Exception ex) { return new { ok = false, error = ex.Message }; }
+    }
+}

@@ -1,0 +1,39 @@
+# .NET
+bin/
+obj/
+TestResults/
+*.user
+*.suo
+
+# Rust / Tauri
+src-tauri/target/
+src-tauri/gen/
+src-tauri/binaries/*
+!src-tauri/binaries/.gitkeep
+
+# Local runtime data
+config.json
+notes.json
+backups/
+profiles/
+exports/
+webview_profile/
+app.log
+*.log
+
+# Local preview / scratch
+.preview/
+.scratch/
+node_modules/
+dist/
+release/
+*.zip
+!src-tauri/build/**/*.zip
+
+# Editor / OS
+.vs/
+.idea/
+.vscode/*
+!.vscode/extensions.json
+Thumbs.db
+Desktop.ini

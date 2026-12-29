@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>暗潮 Mod 管理器 · DMM Next</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app">
+    <aside class="rail">
+      <div class="brand" title="Darktide Mod Manager · Tauri 2 + C#">
+        <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 4 44 24 24 44 4 24Z" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M24 14 34 24 24 34 14 24Z" fill="currentColor"/><circle cx="24" cy="24" r="3.2" fill="#131720"/></svg>
+      </div>
+      <nav class="rail-nav" aria-label="主导航">
+        <button class="nav-btn active" data-view="mods" title="模组">
+          <svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/></svg>
+          <span>模组</span>
+        </button>
+        <button class="nav-btn" data-view="profiles" title="预设">
+          <svg viewBox="0 0 24 24"><path d="M4 7h8M15.5 7H20M4 17h2M9.5 17H20"/><circle cx="13.7" cy="7" r="1.9"/><circle cx="7.7" cy="17" r="1.9"/></svg>
+          <span>预设</span>
+        </button>
+        <button class="nav-btn" data-view="backups" title="备份">
+          <svg viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.4"/><path d="M3.5 3.8v4.6h4.6"/><path d="M12 7.6V12l3 1.8"/></svg>
+          <span>备份</span>
+        </button>
+        <button class="nav-btn" data-view="logs" title="日志">
+          <svg viewBox="0 0 24 24"><path d="M6.2 3.5h8.2l3.9 3.9v13.1H6.2z"/><path d="M14.2 3.5v4.1h4.1M9 11.4h6M9 14.8h6M9 18.2h3.6"/></svg>
+          <span>日志</span>
+        </button>
+        <button class="nav-btn" data-view="settings" title="设置">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.9 19.3a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.7 15a1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.7 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.7a1.7 1.7 0 0 0 1.03-1.56V3a2 2 0 1 1 4 0v.09A1.7 1.7 0 0 0 15 4.7a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.3 9v.01A1.7 1.7 0 0 0 20.86 10H21a2 2 0 1 1 0 4h-.09A1.7 1.7 0 0 0 19.4 15Z"/></svg>
+          <span>设置</span>
+        </button>
+      </nav>
+      <div class="rail-bottom">
+        <button id="btnLaunch" class="launch-btn" title="启动 Darktide.exe">
+          <svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none"/></svg>
+          <span>启动游戏</span>
+        </button>
+        <button id="btnKill" class="kill-btn" title="强制终止 Darktide.exe 进程树" disabled>
+          <svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1.6" fill="currentColor" stroke="none"/></svg>
+          <span>终止</span>
+        </button>
+      </div>
+    </aside>
+
+    <div class="shell">
+      <header class="topbar">
+        <div class="top-title">
+          <h1 id="viewTitle">模组</h1>
+          <p id="viewSubtitle">管理启停与加载顺序</p>
+        </div>
+        <div class="top-right">
+          <span id="gamePill" class="status-pill"><i></i><span>检测中…</span></span>
+          <button id="btnOpenGameFolder" class="icon-btn" title="打开游戏目录">
+            <svg viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <main class="stage">
+        <!-- ============ 模组 ============ -->
+        <section class="view active" id="view-mods">
+          <div id="dmfBanner" class="dmf-banner hidden"></div>
+          <div class="toolbar">
+            <div class="search-box">
+              <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+              <input id="modSearch" type="text" placeholder="搜索模组 / 作者 / 备注…" autocomplete="off" spellcheck="false">
+              <button id="btnClearSearch" class="clear-btn hidden" title="清空搜索">✕</button>
+            </div>
+            <div class="toolbar-actions">
+              <button id="btnImport" class="btn accent">
+                <svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M4.5 19.5h15"/></svg>导入
+              </button>
+              <div class="menu-anchor">
+                <button id="btnExport" class="btn">
+                  <svg viewBox="0 0 24 24"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M4.5 19.5h15"/></svg>导出
+                </button>
+                <div id="exportMenu" class="pop-menu hidden">
+                  <button data-mode="enabled">导出已启用模组<span>含 mod 文件与干净清单</span></button>
+                  <button data-mode="all">导出全部模组<span>含未启用模组与当前清单</span></button>
+                  <button data-mode="list">仅导出加载清单<span>只含当前启用的 mod 名</span></button>
+                </div>
+              </div>
+              <button id="btnRefresh" class="btn">刷新</button>
+              <button id="btnRebuild" class="btn" title="按磁盘现状重建加载清单，写前自动备份">重建清单</button>
+              <span class="toolbar-sep"></span>
+              <button id="btnDiscard" class="btn" disabled>撤销</button>
+              <button id="btnSave" class="btn primary" disabled>
+                <svg viewBox="0 0 24 24"><path d="M5 4.5h11l3 3v12H5zM8 4.5v5h7v-5M8 19.5v-6h8v6"/></svg>保存更改
+              </button>
+            </div>
+            <input id="importFile" type="file" multiple hidden accept=".zip,.7z,.rar,.tar,.gz,.tgz">
+          </div>
+
+          <div class="board">
+            <section class="pane pane-off">
+              <header class="pane-head">
+                <span class="pane-dot"></span><h2>未启用</h2><span class="count" id="countOff">0</span>
+                <span class="pane-hint">双击启用</span>
+              </header>
+              <div class="mod-list" id="listOff" data-side="off"></div>
+            </section>
+            <section class="pane pane-on">
+              <header class="pane-head">
+                <span class="pane-dot amber"></span><h2>已启用</h2><span class="count" id="countOn">0</span>
+                <span class="pane-hint">拖动调整加载顺序</span>
+              </header>
+              <div class="mod-list" id="listOn" data-side="on"></div>
+            </section>
+            <aside class="detail-pane" id="detailPane">
+              <div class="detail-empty">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.6v.2"/></svg>
+                <p>选择一个模组查看详情</p>
+                <span>版本、作者、备注与原始描述会显示在这里</span>
+              </div>
+            </aside>
+          </div>
+        </section>
+
+        <!-- ============ 预设 ============ -->
+        <section class="view" id="view-profiles">
+          <div class="view-toolbar">
+            <div class="inline-field">
+              <input id="profileName" type="text" maxlength="60" placeholder="把当前启停与顺序保存为预设…">
+              <button id="btnSaveProfile" class="btn primary">保存为预设</button>
+            </div>
+            <button id="btnProfilesRefresh" class="btn">刷新</button>
+          </div>
+          <div id="profileList" class="card-grid"></div>
+        </section>
+
+        <!-- ============ 备份 ============ -->
+        <section class="view" id="view-backups">
+          <div class="view-toolbar">
+            <div class="summary-line" id="backupSummary">读取中…</div>
+            <span class="spacer"></span>
+            <button id="btnCreateBackup" class="btn accent">立即备份当前状态</button>
+            <button id="btnBackupsRefresh" class="btn">刷新</button>
+          </div>
+          <div id="backupList" class="rows-card"></div>
+        </section>
+
+        <!-- ============ 日志 ============ -->
+        <section class="view" id="view-logs">
+          <div class="view-toolbar wrap">
+            <div class="log-meta"><span id="logPath" class="mono ellipsis">未读取</span></div>
+            <div class="segmented" id="logFilters">
+              <button data-level="all" class="active">全部</button>
+              <button data-level="error">错误</button>
+              <button data-level="warn">警告</button>
+              <button data-level="info">通常</button>
+            </div>
+            <div class="search-box slim">
+              <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+              <input id="logSearch" type="text" placeholder="过滤日志关键词…" autocomplete="off">
+            </div>
+            <button id="btnLogsRefresh" class="btn">刷新</button>
+          </div>
+          <div class="log-card">
+            <div class="log-head"><span id="logStats">—</span><span class="log-legend"><i class="lg err"></i>错误<i class="lg warn"></i>警告<i class="lg ok"></i>通常</span></div>
+            <div id="logView" class="log-view"></div>
+          </div>
+        </section>
+
+        <!-- ============ 设置 ============ -->
+        <section class="view" id="view-settings">
+          <div class="settings-grid">
+            <div class="panel">
+              <h3>游戏目录</h3>
+              <p class="muted">选择包含 <code>bundle</code> 或 <code>mods</code> 的那一层文件夹。</p>
+              <div class="field-row">
+                <input id="gameDirInput" type="text" class="mono" placeholder="尚未找到游戏目录" spellcheck="false">
+                <button id="btnDetectDir" class="btn">自动识别</button>
+                <button id="btnPickDir" class="btn accent">选择文件夹</button>
+              </div>
+              <div id="dirCandidates" class="dir-candidates"></div>
+            </div>
+
+            <div class="panel">
+              <h3>DMF 组件</h3>
+              <div id="dmfSettingsState" class="kv-list"></div>
+              <div class="btn-row">
+                <button id="btnInstallDmf" class="btn accent">安装 / 启用 DMF</button>
+                <button id="btnOverwriteDmf" class="btn">覆盖安装</button>
+                <button id="btnDisableDmf" class="btn danger-ghost">停用 mod 系统</button>
+              </div>
+              <p class="muted small">停用会还原数据库并关闭自动装载；组件文件保留，随时可重新启用。安装/覆盖前自动备份被替换文件。</p>
+            </div>
+
+            <div class="panel">
+              <h3>测试与模拟</h3>
+              <p class="muted">无需真开游戏，即可测试「游戏运行中锁定编辑」等行为。</p>
+              <div class="btn-row">
+                <button id="btnSimOn" class="btn">模拟游戏运行</button>
+                <button id="btnSimOff" class="btn">停止模拟</button>
+                <span id="simState" class="muted small"></span>
+              </div>
+            </div>
+
+            <div class="panel">
+              <h3>数据与关于</h3>
+              <div class="kv-list">
+                <div><span class="k">数据目录</span><span class="v mono" id="dataDirText">—</span></div>
+                <div><span class="k">版本</span><span class="v" id="aboutVersion">—</span></div>
+                <div><span class="k">技术栈</span><span class="v" id="aboutEngine">Tauri 2 + C#/.NET 8</span></div>
+              </div>
+              <div class="btn-row">
+                <button id="btnOpenData" class="btn">打开数据目录</button>
+                <button id="btnOpenBackups" class="btn">打开备份目录</button>
+                <button id="btnOpenExports" class="btn">打开导出目录</button>
+              </div>
+              <p class="muted small">本仓库是 CiJhuiDi/DarktideModManager 的社区 fork 重写版；沿用 PolyForm Noncommercial License 1.0.0，禁止商业用途。</p>
+              <div class="btn-row">
+                <button id="btnOpenRepo" class="btn">打开仓库主页</button>
+                <button id="btnOpenUpstream" class="btn">上游项目</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <footer class="statusbar">
+        <span id="stats">正在连接 C# 后端…</span>
+        <span class="spacer"></span>
+        <span id="quote" class="quote">帝皇庇佑。</span>
+      </footer>
+    </div>
+  </div>
+
+  <div id="toastHost" class="toast-host" aria-live="polite"></div>
+  <div id="modalRoot" class="modal-root hidden" role="dialog" aria-modal="true"></div>
+  <script src="app.js"></script>
+</body>
+</html>
