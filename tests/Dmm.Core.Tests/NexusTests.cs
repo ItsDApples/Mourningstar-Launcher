@@ -41,7 +41,7 @@ public sealed class NexusTests : IDisposable
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("not found") });
         }
 
-        public static HttpResponseMessage Json(string s) => new(HttpStatusCode.OK) { Content = new StringContent(s, Encoding.UTF8, "application/json") };
+        public static Task<HttpResponseMessage> Json(string s) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(s, Encoding.UTF8, "application/json") });
 
         public static byte[] MakeZip()
         {
