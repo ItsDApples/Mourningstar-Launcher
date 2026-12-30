@@ -71,7 +71,10 @@ dotnet test tests/Dmm.Core.Tests/Dmm.Core.Tests.csproj -c Release
 产物：
 
 - `src-tauri/target/release/dmm-tauri.exe`（主程序）
+- `src-tauri/target/release/dmm-host.exe`（裁剪压缩后的 C# 后端单文件，约 11 MB）
 - `src-tauri/target/release/bundle/nsis/*-setup.exe`（安装包）
+
+> CI/Release 只分发单个 NSIS 安装包（约 7 MB）+ 文档 + 校验和，不再重复压缩成第二个大 ZIP。体积优化细节见 [架构说明](docs/ARCHITECTURE.md#发布体积优化2026-12-30)。
 
 CI 在 GitHub 托管 `windows-2022` runner 上执行同样的编译、测试与打包，本机不需要装完整工具链。
 

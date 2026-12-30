@@ -64,3 +64,25 @@ ModName    整合包说明        启用 + 行尾注释
 - 整合包导入目前保留包内清单中的 mod 行与存在项，不处理上游全部边缘兼容规则（详见 README 未移植列表）。
 - 未运行真实游戏实机的端到端验证；DMF 安装与启动链路应在真机环境再次验收。
 - 依赖检查以 `info.json.dependencies` 的 required/self_after/self_before 为准；`.mod` 中 `packages` 仅作为参考依赖展示，不参与缺依赖判定。
+
+## 发布体积优化（2026-12-30）
+
+之前后端偏大的原因：`Dmm.Host` 以 **self-contained 单文件** 发布，会把完整 .NET 8 运行时、JIT、原生库一并打进 `dmm-host.exe`；同时原先 `net8.0-windows + UseWindowsForms` 还把 WinForms 整套桌面程序集带了进来。旧流水线又把安装包再放进一个 ZIP 重复上传，导致外层 Artifact 约 138 MB（其中安装包约 63.9 MB）。
+
+优化措施：
+
+1. **移除 WinForms**：后端 host 改为纯 `net8.0`，只保留 JSON-RPC/业务逻辑；文件夹选择对话框移到 Tauri Rust 侧用原生 `rfd::FileDialog`，前端 `pick_folder` 直接走 Tauri IPC。
+2. **裁剪未使用框架代码**：`PublishTrimmed=true`、`TrimMode=partial`、保留反射 JSON（`JsonSerializerIsReflectionEnabledByDefault=true`），并开启 single-file 内置压缩；CI 新增对裁剪后 sidecar 的 JSON-RPC 冒烟测试（ping/status/nexus_state/get_mods）验证运行时可用。
+3. **只保留中文/英文卫星资源**：`SatelliteResourceLanguages=zh-Hans;en`。
+4. **打包去重**：CI/Release 只上传一个 NSIS 安装包 + 文档 + `SHA256SUMS.txt`，不再把安装包重复压进外层 ZIP，也不再提供缺 sidecar 的裸 exe。
+5. NSIS 使用 LZMA 压缩。
+
+实测（GitHub Actions run #16，commit `e4e6156`）：
+
+| 项目 | 优化前 | 优化后 |
+| --- | --- | --- |
+| C# sidecar `dmm-host.exe` | 完整 self-contained + WinForms（偏大；安装包 63.9 MB） | **11.28 MB**（单文件、裁剪、压缩） |
+| NSIS 安装包 | 63.9 MB | **7.019 MB** |
+| CI Artifact（外层 zip） | 138.07 MB | **7.35 MB** |
+
+> 现在整个安装包只有 7 MB 左右；后端仍是单文件 `dmm-host.exe`，如需应用自身更新，可只替换这一个文件并校验 SHA-256；二进制差分（bsdiff）更新器尚未接入，目前 Nexus 自动更新按完整模组包替换。
