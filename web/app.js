@@ -37,6 +37,7 @@
     profiles: ['预设', '整套启停 + 顺序快照，一键切换'],
     backups: ['备份', '导入、替换、恢复前自动留档，可随时找回'],
     logs: ['日志', '读取最新控制台日志并标记错误 / 警告'],
+    nexus: ['Nexus 发现', '搜索、下载并自动更新 Nexus Mods 上的暗潮模组'],
     settings: ['设置', '游戏目录、DMF 组件与数据位置'],
   };
   const BACKUP_TYPE = { pack: '整合包备份', dmf: 'DMF 备份', manual: '手动快照', load_order: '清单备份' };
@@ -60,6 +61,15 @@
     deps: null,
     analysis: null,
     shader: null,
+    nexusState: null,
+    nexusAccount: null,
+    nexusResults: [],
+    nexusTotal: 0,
+    nexusOffset: 0,
+    nexusQuery: '',
+    nexusSort: 'downloads',
+    nexusBusy: false,
+    nexusLoaded: false,
   };
 
   let dragName = null;
@@ -669,6 +679,264 @@
     catch (e) { showErr(e); }
   }
 
+  /* ---------------- Nexus Mods 搜索 / 下载 / 自动更新 ---------------- */
+  function plainText(s) {
+    let x = String(s || '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').replace(/\[[^\]]*\]/g, '');
+    const ta = document.createElement('textarea'); ta.innerHTML = x; return ta.value;
+  }
+  function fmtCount(n) {
+    n = Number(n) || 0;
+    if (n >= 1000000) return (n / 1000000).toFixed(1).replace(/\.0$/, '') + 'M';
+    if (n >= 1000) return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
+    return String(n);
+  }
+  function updateNexusNavBadge() {
+    const badge = $('nexusNavBadge'); const n = (state.nexusState && state.nexusState.updateCount) || 0;
+    badge.textContent = String(n); badge.classList.toggle('hidden', n <= 0);
+  }
+  async function refreshNexusState(showError = false) {
+    try { state.nexusState = await rpc('nexus_state'); renderNexusHeader(); updateNexusNavBadge(); renderNexusUpdates(); return state.nexusState; }
+    catch (e) { if (showError) showErr(e); return null; }
+  }
+  function renderNexusHeader() {
+    const st = state.nexusState; if (!st) return;
+    $('nexusKeyBox').classList.toggle('hidden', !!st.hasKey);
+    $('nexusMain').classList.toggle('hidden', !st.hasKey);
+    if (!st.hasKey) return;
+    const pill = $('nexusAccount');
+    if (state.nexusAccount && state.nexusAccount.ok) {
+      pill.className = 'status-pill ok';
+      pill.querySelector('span').textContent = `Nexus · ${state.nexusAccount.name || '已连接'}${state.nexusAccount.isPremium ? ' · Premium' : ' · 普通账号'}`;
+    } else { pill.className = 'status-pill warn'; pill.querySelector('span').textContent = 'API Key 已保存（尚未验证）'; }
+    $('nexusSyncInfo').textContent = st.lastCheck ? `上次检查 ${fmtTime(st.lastCheck)} · ${st.lastResult || ''}` : '尚未检查更新';
+    $('nexusAutoCheck').checked = !!st.autoCheckOnStart;
+    $('nexusAutoInstall').checked = !!st.autoInstallUpdates;
+    $('nexusExcludeAdult').checked = !!st.excludeAdult;
+  }
+  function renderNexusUpdates() {
+    const panel = $('nexusUpdatePanel'); const st = state.nexusState;
+    const tracking = (st && st.tracking) || [];
+    if (!st || !st.hasKey || !tracking.length) { panel.className = 'nexus-update-panel hidden'; panel.innerHTML = ''; return; }
+    const ups = tracking.filter((t) => t.updateAvailable).length;
+    panel.className = 'nexus-update-panel';
+    panel.innerHTML = `<div class="up-head"><span>已通过 Nexus 安装 ${tracking.length} 个模组 · 可用更新 <b class="${ups ? 'warn-text' : ''}">${ups}</b></span><span class="muted">自动更新只在应用运行时执行</span></div>` +
+      tracking.map((t) => `<div class="up-row">
+        <span class="up-name" title="${esc(t.name)}">${esc(t.name)}</span>
+        <span class="ver-chip">${esc(t.version || '—')}</span>
+        ${t.updateAvailable ? `<span class="muted">→</span><span class="ver-chip new">${esc(t.latestVersion || '')}</span>` : '<span class="muted small">已是最新</span>'}
+        ${t.updateAvailable ? `<button class="btn small accent" data-nup="${t.modId}">更新</button>` : ''}
+        <button class="btn small" data-nre="${t.modId}" title="重新下载并覆盖安装当前版本">重装</button>
+        <button class="btn small danger-ghost" data-nuntrack="${t.modId}" title="只取消自动更新跟踪，不删除本地 mod">取消跟踪</button>
+      </div>`).join('');
+    panel.querySelectorAll('[data-nup],[data-nre]').forEach((b) => {
+      const id = Number(b.dataset.nup || b.dataset.nre);
+      const t = tracking.find((x) => x.modId === id);
+      b.onclick = () => installNexusMod(id, null, (t && t.name) || '', t && t.updateAvailable ? '更新' : '重新安装');
+    });
+    panel.querySelectorAll('[data-nuntrack]').forEach((b) => {
+      b.onclick = async () => {
+        const id = Number(b.dataset.nuntrack);
+        const ok = await modal({ title: '取消跟踪', text: '只从 Nexus 自动更新列表移除该模组，不会删除游戏目录里的本地文件。继续？', okText: '取消跟踪' });
+        if (!ok) return;
+        try { await rpc('nexus_untrack', { modId: id }); await refreshNexusState(); renderNexusResults(); } catch (e) { showErr(e); }
+      };
+    });
+  }
+  async function loadNexusView() {
+    const st = await refreshNexusState(true); if (!st) return;
+    if (!st.hasKey) { renderNexusHeader(); return; }
+    if (!state.nexusAccount) {
+      try { const a = await rpc('nexus_validate_key'); if (a.ok) state.nexusAccount = a; } catch { /* 网络失败时保留已保存 Key */ }
+      renderNexusHeader();
+    }
+    if (!state.nexusLoaded) { state.nexusLoaded = true; await runNexusSearch(true); }
+    else renderNexusResults();
+  }
+  async function runNexusSearch(reset = false) {
+    if (!state.nexusState || !state.nexusState.hasKey) { await refreshNexusState(); if (!state.nexusState || !state.nexusState.hasKey) return; }
+    if (reset) state.nexusOffset = 0;
+    state.nexusSort = $('nexusSort').value;
+    state.nexusQuery = $('nexusSearch').value.trim();
+    const host = $('nexusResults');
+    host.innerHTML = '<div class="nexus-empty">正在搜索 Nexus Mods…</div>';
+    $('nexusPrev').disabled = true; $('nexusNext').disabled = true;
+    try {
+      const r = await rpc('nexus_search', { term: state.nexusQuery, sort: state.nexusSort, offset: state.nexusOffset, count: 24, excludeAdult: $('nexusExcludeAdult').checked });
+      if (!r.ok) {
+        host.innerHTML = `<div class="nexus-empty"><strong>搜索没有完成</strong>${esc(r.error || 'Nexus 返回错误')}</div>`;
+        $('nexusResultInfo').textContent = r.needKey ? '请先配置 Nexus API Key' : '搜索失败';
+        if (r.needKey) { await refreshNexusState(); }
+        return;
+      }
+      state.nexusResults = r.nodes || []; state.nexusTotal = Number(r.totalCount) || 0; state.nexusOffset = Number(r.offset) || 0;
+      renderNexusResults();
+    } catch (e) {
+      host.innerHTML = `<div class="nexus-empty"><strong>搜索失败</strong>${esc(e && e.message ? e.message : e)}</div>`;
+      $('nexusResultInfo').textContent = '连接后端失败';
+    }
+  }
+  function renderNexusResults() {
+    const host = $('nexusResults'); if (!host) return;
+    if (state.view !== 'nexus') return;
+    const list = state.nexusResults || [];
+    const tracking = (state.nexusState && state.nexusState.tracking) || [];
+    const trackMap = new Map(tracking.map((t) => [Number(t.modId), t]));
+    const page = Math.floor(state.nexusOffset / 24) + 1;
+    const pages = Math.max(1, Math.ceil(state.nexusTotal / 24));
+    $('nexusResultInfo').textContent = state.nexusTotal ? `共 ${state.nexusTotal.toLocaleString('zh-CN')} 个结果 · 第 ${page} / ${pages} 页${state.nexusQuery ? ` · 关键词「${state.nexusQuery}」` : ''}` : '没有搜索结果';
+    $('nexusPrev').disabled = state.nexusOffset <= 0;
+    $('nexusNext').disabled = state.nexusOffset + 24 >= state.nexusTotal;
+    if (!list.length) { host.innerHTML = '<div class="nexus-empty"><strong>没有找到匹配的模组</strong>换个关键词，或切换排序 / 检查是否启用了「隐藏成人内容」。</div>'; return; }
+    host.innerHTML = list.map((m) => {
+      const id = Number(m.modId); const t = trackMap.get(id);
+      const author = m.author || (m.uploader && m.uploader.name) || '未知作者';
+      const category = (m.modCategory && m.modCategory.name) || '';
+      const pic = m.pictureUrl || m.thumbnailUrl || '';
+      const img = pic ? `<img src="${esc(pic)}" alt="" loading="lazy" onerror="this.remove()">` : '<svg viewBox="0 0 24 24"><path d="M12 3 21 12 12 21 3 12Z"/><circle cx="12" cy="12" r="2.6"/></svg>';
+      const installed = t ? (t.updateAvailable ? `<span class="nexus-card-update">可更新 → ${esc(t.latestVersion || '新版本')}</span>` : `<span class="nexus-card-installed">✓ 已安装 ${esc(t.version || '')}</span>`) : '';
+      return `<article class="nexus-card">
+        <div class="nexus-thumb">${img}</div>
+        <div class="nexus-card-body">
+          <h3 class="nexus-card-title" title="${esc(m.name || '')}">${esc(m.name || '')}</h3>
+          <div class="nexus-card-by"><span>${esc(author)}</span>${m.version ? `<span>· v${esc(m.version)}</span>` : ''}${category ? `<span class="tag">${esc(category)}</span>` : ''}</div>
+          <div class="nexus-card-summary">${esc(plainText(m.summary || ''))}</div>
+          <div class="nexus-card-stats"><span>下载 <b>${fmtCount(m.downloads)}</b></span><span>点赞 <b>${fmtCount(m.endorsements)}</b></span><span>${esc(fmtBytes(m.fileSize))}</span>${installed}</div>
+          <div class="nexus-card-acts">
+            <button class="btn" data-nx-detail="${id}">详情 / 文件</button>
+            <button class="btn accent" data-nx-install="${id}" data-name="${esc(m.name || '')}">${t ? (t.updateAvailable ? '下载更新' : '重新安装') : '下载主文件'}</button>
+          </div>
+        </div>
+      </article>`;
+    }).join('');
+    host.querySelectorAll('[data-nx-detail]').forEach((b) => { b.onclick = () => showNexusDetail(Number(b.dataset.nxDetail)); });
+    host.querySelectorAll('[data-nx-install]').forEach((b) => { b.onclick = () => installNexusMod(Number(b.dataset.nxInstall), null, b.dataset.name, '下载并安装'); });
+  }
+  async function showNexusDetail(modId) {
+    let r;
+    try { r = await rpc('nexus_get_mod', { modId }); } catch (e) { showErr(e); return; }
+    if (!r || !r.ok) { toast('读取详情失败：' + ((r && r.error) || '未知错误'), 'err'); return; }
+    const mod = r.mod || {}; const files = [...(r.files || [])];
+    const rank = (c) => c === 'MAIN' ? 0 : c === 'OPTIONAL' ? 1 : c === 'MISCELLANEOUS' ? 2 : c === 'OLD_VERSION' ? 4 : 3;
+    files.sort((a, b) => rank(String(a.category || '').toUpperCase()) - rank(String(b.category || '').toUpperCase()) || Number(b.fileId) - Number(a.fileId));
+    const catText = { MAIN: '主文件', OPTIONAL: '可选', MISCELLANEOUS: '杂项', ARCHIVED: '归档', OLD_VERSION: '旧版本', DELETED: '已删除' };
+    const root = $('modalRoot');
+    root.innerHTML = `<div class="modal-box nexus-modal">
+      <h3>${esc(mod.name || '模组详情')}</h3>
+      <div class="nm-meta"><span class="tag on">v${esc(mod.version || '—')}</span><span class="tag">${esc(mod.author || '未知作者')}</span>${mod.modCategory && mod.modCategory.name ? `<span class="tag">${esc(mod.modCategory.name)}</span>` : ''}<span class="tag">下载 ${fmtCount(mod.downloads)}</span><span class="tag">点赞 ${fmtCount(mod.endorsements)}</span>${mod.updatedAt ? `<span class="tag">更新于 ${esc(fmtTime(mod.updatedAt))}</span>` : ''}</div>
+      <div class="nm-desc">${esc(r.descriptionText || '（该模组没有提供文字描述）')}</div>
+      <div class="nexus-files">${files.length ? files.map((f) => {
+        const c = String(f.category || '').toUpperCase(); const disabled = ['ARCHIVED', 'DELETED', 'OLD_VERSION'].includes(c);
+        return `<div class="nexus-file"><div class="nexus-file-main"><div class="nexus-file-name">${esc(f.name || '')}</div><div class="nexus-file-sub">${esc(catText[c] || c || '文件')} · ${esc(f.version || '—')} · ${esc(fmtBytes(f.sizeInBytes))} · ${fmtCount(f.totalDownloads)} 次下载</div></div><button class="btn small ${c === 'MAIN' ? 'accent' : ''}" data-nx-file="${Number(f.fileId)}" ${disabled ? 'disabled' : ''}>${disabled ? '不可下载' : '下载此文件'}</button></div>`;
+      }).join('') : '<div class="muted small">该模组没有公开可下载文件。</div>'}</div>
+      <div class="modal-actions"><button class="btn" id="nmOpenBrowser">在浏览器打开</button><button class="btn primary" id="nmClose">关闭</button></div>
+    </div>`;
+    root.classList.remove('hidden');
+    const close = () => { root.classList.add('hidden'); root.innerHTML = ''; document.removeEventListener('keydown', onKey); };
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', onKey);
+    $('nmClose').onclick = close;
+    $('nmOpenBrowser').onclick = () => rpc('open_url', { url: r.pageUrl || `https://www.nexusmods.com/warhammer40kdarktide/mods/${modId}` }).catch(showErr);
+    root.querySelectorAll('[data-nx-file]').forEach((b) => { b.onclick = () => { const fid = Number(b.dataset.nxFile); close(); installNexusMod(modId, fid, mod.name || '', '下载并安装'); }; });
+    root.onclick = (e) => { if (e.target === root) close(); };
+  }
+  async function installNexusMod(modId, fileId, name, actionLabel) {
+    if (state.nexusBusy) { toast('已有 Nexus 下载任务正在进行，请稍候…'); return; }
+    const tracked = ((state.nexusState && state.nexusState.tracking) || []).some((t) => Number(t.modId) === Number(modId));
+    const ok = await modal({
+      title: `${actionLabel} · ${name || 'Nexus 模组'}`,
+      text: `将从 Nexus 下载 ${name || '该模组'} 的${fileId ? '所选文件' : '最新主文件'}，保存到本地 downloads 目录后导入游戏 mods 目录。${tracked ? '\n\n已有本地版本会先自动备份，再覆盖安装。' : ''}\n\n普通 Nexus 账号可能无法使用接口直链，届时会提示并打开网页。`,
+      okText: '开始下载',
+    });
+    if (!ok) return;
+    state.nexusBusy = true;
+    toast(`正在从 Nexus 下载 ${name || '模组'}…`);
+    try {
+      const r = await rpc('nexus_install_mod', { modId, fileId: fileId == null ? null : fileId });
+      if (r && r.ok) {
+        toast(r.message || '安装完成', 'ok'); nextQuote();
+        await refreshAll(false); await refreshNexusState();
+        if (state.view === 'nexus') renderNexusResults();
+      } else if (r && r.requiresManual) {
+        toast(r.error || '需要手动下载', 'err');
+        if (r.pageUrl) { try { await rpc('open_url', { url: r.pageUrl }); } catch { } }
+      } else toast('下载失败：' + ((r && r.error) || '未知错误'), 'err');
+    } catch (e) { showErr(e); }
+    finally { state.nexusBusy = false; }
+  }
+  async function checkNexusUpdates(manual = true) {
+    if (!state.nexusState || !state.nexusState.hasKey) { toast('请先配置 Nexus API Key', 'err'); return; }
+    const btn = $('btnNexusCheck'); btn.disabled = true;
+    try {
+      const r = await rpc('nexus_check_updates');
+      if (!r.ok) { toast(r.error || '检查更新失败', 'err'); return; }
+      await refreshNexusState();
+      if (state.view === 'nexus') renderNexusResults();
+      if (r.updateCount > 0) toast(`发现 ${r.updateCount} 个可更新模组`, 'ok');
+      else if (manual) toast(r.message || '全部已是最新', 'ok');
+      if (manual && r.failed && r.failed.length) toast(`${r.failed.length} 项检查失败：${r.failed[0].error || ''}`, 'err');
+    } catch (e) { showErr(e); }
+    finally { btn.disabled = false; }
+  }
+  async function nexusUpdateAll() {
+    const st = state.nexusState;
+    if (!st || !st.hasKey) { toast('请先配置 Nexus API Key', 'err'); return; }
+    const pending = (st.tracking || []).filter((t) => t.updateAvailable);
+    if (!pending.length) { toast('没有可用更新，先点「检查更新」', 'ok'); return; }
+    const ok = await modal({ title: '更新全部 Nexus 模组', text: `将依次下载并安装 ${pending.length} 个更新：\n${pending.map((t) => `· ${t.name}  ${t.version} → ${t.latestVersion}`).join('\n')}\n\n每个更新写入前都会自动备份旧版本；游戏运行中会自动中止。`, okText: '全部更新' });
+    if (!ok) return;
+    state.nexusBusy = true; toast(`正在更新 ${pending.length} 个模组…`);
+    try {
+      const r = await rpc('nexus_auto_update');
+      if (r.ok) { toast(r.message || '更新完成', r.failed && r.failed.length ? 'err' : 'ok'); await refreshAll(false); await refreshNexusState(); if (state.view === 'nexus') renderNexusResults(); }
+      else toast(r.error || '更新失败', 'err');
+    } catch (e) { showErr(e); }
+    finally { state.nexusBusy = false; }
+  }
+  async function saveNexusKey() {
+    const input = $('nexusKeyInput'); const key = input.value.trim();
+    if (!key) { toast('请粘贴 Nexus Mods API Key', 'err'); input.focus(); return; }
+    const btn = $('btnNexusSaveKey'); btn.disabled = true;
+    try {
+      const s = await rpc('nexus_set_key', { key });
+      if (!s.ok) { toast('保存失败：' + (s.error || ''), 'err'); return; }
+      const a = await rpc('nexus_validate_key');
+      if (a.ok) {
+        state.nexusAccount = a; input.value = ''; toast(`Nexus 已连接：${a.name || '账号'}${a.isPremium ? '（Premium）' : ''}`, 'ok');
+        await refreshNexusState(); state.nexusLoaded = false; renderNexusHeader(); await runNexusSearch(true);
+      } else {
+        toast(a.error || 'API Key 验证失败', 'err');
+        if (a.status === 401 || a.status === 403) { await rpc('nexus_clear_key'); await refreshNexusState(); }
+      }
+    } catch (e) { showErr(e); }
+    finally { btn.disabled = false; }
+  }
+  async function saveNexusAutoSettings() {
+    if ($('nexusAutoInstall').checked) $('nexusAutoCheck').checked = true;
+    try {
+      const r = await rpc('nexus_set_settings', { autoCheckOnStart: $('nexusAutoCheck').checked, autoInstallUpdates: $('nexusAutoInstall').checked, excludeAdult: $('nexusExcludeAdult').checked });
+      if (r.ok) { await refreshNexusState(); toast('Nexus 自动更新设置已保存', 'ok'); }
+    } catch (e) { showErr(e); }
+  }
+  async function nexusAutoTick(manualInit = false) {
+    try {
+      const st = await refreshNexusState();
+      if (!st || !st.hasKey) return;
+      if (!state.nexusAccount) { const a = await rpc('nexus_validate_key'); if (a.ok) { state.nexusAccount = a; renderNexusHeader(); } }
+      if (!st.autoCheckOnStart) return;
+      const r = await rpc('nexus_check_updates');
+      if (!r.ok) return;
+      await refreshNexusState();
+      if (r.updateCount > 0) {
+        if (st.autoInstallUpdates) {
+          const ar = await rpc('nexus_auto_update');
+          if (ar.ok) { toast(ar.message || 'Nexus 自动更新完成', ar.failed && ar.failed.length ? 'err' : 'ok'); await refreshAll(false); await refreshNexusState(); }
+          else if (manualInit) toast(ar.error || 'Nexus 自动更新失败', 'err');
+        } else toast(`Nexus 自动检查：发现 ${r.updateCount} 个模组可更新`, 'ok');
+      }
+      if (state.view === 'nexus') { renderNexusResults(); renderNexusUpdates(); }
+    } catch { /* 自动检查失败保持静默 */ }
+  }
+
   /* ---------------- 导航与事件 ---------------- */
   function switchView(view) {
     state.view = view;
@@ -680,6 +948,7 @@
     if (view === 'profiles') loadProfiles();
     else if (view === 'backups') loadBackups();
     else if (view === 'logs') loadLogs();
+    else if (view === 'nexus') loadNexusView();
     else if (view === 'settings') renderSettings();
   }
 
@@ -770,6 +1039,27 @@
     $('btnOpenExports').onclick = () => rpc('open_folder', { which: 'exports' }).catch(showErr);
     $('btnOpenRepo').onclick = () => rpc('open_url', { url: 'https://github.com/ItsDApples/DarktideModManager-Tauri' }).catch(showErr);
     $('btnOpenUpstream').onclick = () => rpc('open_url', { url: 'https://github.com/CiJhuiDi/DarktideModManager' }).catch(showErr);
+
+    // Nexus Mods 搜索 / 下载 / 自动更新
+    $('btnNexusSaveKey').onclick = saveNexusKey;
+    $('nexusKeyInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') saveNexusKey(); });
+    $('btnNexusGetKey').onclick = () => rpc('open_url', { url: 'https://www.nexusmods.com/users/myaccount?tab=api%20access' }).catch(showErr);
+    $('btnNexusSearch').onclick = () => runNexusSearch(true);
+    $('nexusSearch').addEventListener('keydown', (e) => { if (e.key === 'Enter') runNexusSearch(true); });
+    $('nexusSort').addEventListener('change', () => runNexusSearch(true));
+    $('nexusPrev').onclick = () => { state.nexusOffset = Math.max(0, state.nexusOffset - 24); runNexusSearch(false); };
+    $('nexusNext').onclick = () => { if (state.nexusOffset + 24 < state.nexusTotal) { state.nexusOffset += 24; runNexusSearch(false); } };
+    $('btnNexusCheck').onclick = () => checkNexusUpdates(true);
+    $('btnNexusAutoUpdate').onclick = nexusUpdateAll;
+    $('btnNexusAutoToggle').onclick = () => $('nexusAutoPanel').classList.toggle('hidden');
+    $('btnNexusClearKey').onclick = async () => {
+      const ok = await modal({ title: '断开 Nexus', text: '删除本机保存的 Nexus API Key？不会删除已下载的模组与跟踪记录。', okText: '断开', danger: true });
+      if (!ok) return;
+      try { await rpc('nexus_clear_key'); state.nexusAccount = null; state.nexusLoaded = false; state.nexusResults = []; state.nexusTotal = 0; await refreshNexusState(); renderNexusHeader(); } catch (e) { showErr(e); }
+    };
+    $('nexusAutoCheck').addEventListener('change', saveNexusAutoSettings);
+    $('nexusAutoInstall').addEventListener('change', saveNexusAutoSettings);
+    $('nexusExcludeAdult').addEventListener('change', async () => { await saveNexusAutoSettings(); if (state.view === 'nexus' && state.nexusLoaded) runNexusSearch(true); });
   }
 
   async function init() {
@@ -788,6 +1078,8 @@
     }
     await refreshAll(false);
     setInterval(refreshStatusOnly, 5000);
+    nexusAutoTick(true);
+    setInterval(() => nexusAutoTick(false), 6 * 60 * 60 * 1000);
   }
 
   init();

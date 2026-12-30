@@ -70,11 +70,18 @@ def main():
                 page.locator('#logFilters button[data-level="error"]').click(); page.wait_for_timeout(200)
             page.screenshot(path=str(out / name))
             results.append({"shot": name, "state": page.evaluate("() => ({ active: (document.querySelector('.view.active') || {}).id, title: document.getElementById('viewTitle').textContent })")})
+        # Nexus discovery page + file detail modal
+        page.locator('.nav-btn[data-view="nexus"]').click(); page.wait_for_timeout(900)
+        page.screenshot(path=str(out / "06-nexus-1180x790.png"))
+        results.append({"shot": "06-nexus-1180x790.png", "state": page.evaluate("() => ({ active: (document.querySelector('.view.active') || {}).id, cards: document.querySelectorAll('.nexus-card').length, tracked: document.querySelectorAll('.nexus-update-panel .up-row').length, info: document.getElementById('nexusResultInfo').textContent })")})
+        page.locator('.nexus-card [data-nx-detail]').first.click(); page.wait_for_timeout(500)
+        page.screenshot(path=str(out / "07-nexus-detail-1180x790.png"))
+        results.append({"shot": "07-nexus-detail-1180x790.png", "state": page.evaluate("() => ({ modal: !document.getElementById('modalRoot').classList.contains('hidden'), files: document.querySelectorAll('.nexus-file').length })")})
         browser.close()
     (out / "preview-report.json").write_text(json.dumps({"results": results, "errors": errors}, ensure_ascii=False, indent=2), encoding="utf-8")
     server.shutdown()
     print("errors:", errors)
-    bad = [r for r in results if r.get("state", {}).get("countOn") not in (None, "8") or (r["shot"].startswith("01-") and r["state"].get("detailTitle") != "增强武器信息")]
+    bad = [r for r in results if r.get("state", {}).get("countOn") not in (None, "8") or (r["shot"].startswith("01-") and r["state"].get("detailTitle") != "增强武器信息") or (r["shot"].startswith("06-") and (r["state"].get("cards") != 6 or r["state"].get("tracked") != 2)) or (r["shot"].startswith("07-") and (not r["state"].get("modal") or r["state"].get("files") != 3))]
     if bad or errors:
         print("BAD", json.dumps(bad, ensure_ascii=False)); return 1
     print("OK", len(results), "screenshots")

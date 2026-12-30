@@ -25,6 +25,7 @@ Tauri 2 原生后端是 Rust；本仓库按需求把 **Tauri 2 用作桌面壳**
 - `Workspace.Dependencies.cs`：依赖/顺序规则与循环依赖图检测、预设差异预览。
 - `Workspace.Diagnostics.cs`：crashify / 原生崩溃块解析、MOD 错误排行、诊断 ZIP 导出。
 - `Workspace.Shader.cs`：着色器缓存状态检测与启动前校验/重建（失败不阻止启动）。
+- `Workspace.Nexus.cs`：Nexus Mods API Key（DPAPI）、GraphQL v2 搜索/详情、v1 直链下载、安装跟踪、版本比较与自动更新；HTTP handler 可注入以便离线测试。
 
 ### 数据写入安全
 

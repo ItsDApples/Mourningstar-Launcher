@@ -115,7 +115,7 @@ public sealed partial class Workspace
         return null;
     }
 
-    public object ImportArchive(string fileName, byte[] data, string mode = "auto") => WithWriteGuard<object>(() =>
+    public object ImportArchive(string fileName, byte[] data, string mode = "auto", string? targetModName = null) => WithWriteGuard<object>(() =>
     {
         if (!GameDirValid) return (object)new { ok = false, error = "请先设置正确的游戏目录" };
         var tempRoot = Path.Combine(Path.GetTempPath(), "dmm_tauri_" + Guid.NewGuid().ToString("N"));
@@ -139,6 +139,7 @@ public sealed partial class Workspace
             if (topDirs.Count == 1 && topFiles.Count == 0) { modRoot = topDirs[0]; modName = Path.GetFileName(modRoot); }
             else if (topDirs.Count == 1 && topFiles.All(f => Path.GetFileName(f).Equals("readme.txt", StringComparison.OrdinalIgnoreCase))) { modRoot = topDirs[0]; modName = Path.GetFileName(modRoot); }
             else { modRoot = tempRoot; modName = Path.GetFileNameWithoutExtension(fileName); }
+            if (!string.IsNullOrWhiteSpace(targetModName)) modName = targetModName.Trim();
             modName = modName.Trim();
             if (string.IsNullOrWhiteSpace(modName) || modName.Length > 120) return new { ok = false, error = "无法识别 mod 名称" };
             var dest = Path.Combine(ModsDir, modName);

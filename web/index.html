@@ -31,6 +31,11 @@
           <svg viewBox="0 0 24 24"><path d="M6.2 3.5h8.2l3.9 3.9v13.1H6.2z"/><path d="M14.2 3.5v4.1h4.1M9 11.4h6M9 14.8h6M9 18.2h3.6"/></svg>
           <span>日志</span>
         </button>
+        <button class="nav-btn" data-view="nexus" title="Nexus 发现">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6"/><path d="M3.6 12h16.8M12 3.4c2.6 2.3 4 5.3 4 8.6s-1.4 6.3-4 8.6M12 3.4C9.4 5.7 8 8.7 8 12s1.4 6.3 4 8.6"/></svg>
+          <span>Nexus</span>
+          <span id="nexusNavBadge" class="nav-badge hidden">0</span>
+        </button>
         <button class="nav-btn" data-view="settings" title="设置">
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.9 19.3a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.7 15a1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.7 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.7a1.7 1.7 0 0 0 1.03-1.56V3a2 2 0 1 1 4 0v.09A1.7 1.7 0 0 0 15 4.7a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.3 9v.01A1.7 1.7 0 0 0 20.86 10H21a2 2 0 1 1 0 4h-.09A1.7 1.7 0 0 0 19.4 15Z"/></svg>
           <span>设置</span>
@@ -172,6 +177,60 @@
         </section>
 
         <!-- ============ 设置 ============ -->
+        <section class="view" id="view-nexus">
+          <div id="nexusKeyBox" class="nexus-setup hidden">
+            <div class="row-icon big"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6"/><path d="M3.6 12h16.8M12 3.4c2.6 2.3 4 5.3 4 8.6s-1.4 6.3-4 8.6M12 3.4C9.4 5.7 8 8.7 8 12s1.4 6.3 4 8.6"/></svg></div>
+            <h3>连接 Nexus Mods</h3>
+            <p class="muted">填写个人 API Key 后即可在应用内搜索暗潮模组、查看文件列表并一键下载安装。Key 只保存在本机，用 Windows DPAPI 加密，不会出现在配置文件或日志里。</p>
+            <div class="field-row">
+              <input id="nexusKeyInput" type="password" placeholder="粘贴 Nexus Mods 个人 API Key…" autocomplete="off" spellcheck="false">
+              <button id="btnNexusSaveKey" class="btn primary">保存并验证</button>
+              <button id="btnNexusGetKey" class="btn accent">获取 API Key</button>
+            </div>
+            <p class="muted small">API Key 获取位置：Nexus Mods → 账号设置 → API Access。普通账号的接口直链下载可能受限，届时会打开网页供手动下载；Premium / 作者开启直链的模组可直接下载并自动更新。</p>
+          </div>
+          <div id="nexusMain" class="nexus-main hidden">
+            <div class="nexus-head">
+              <div class="nexus-account">
+                <span id="nexusAccount" class="status-pill"><i></i><span>Nexus</span></span>
+                <span id="nexusSyncInfo" class="muted small"></span>
+              </div>
+              <div class="btn-row">
+                <button id="btnNexusCheck" class="btn accent">检查更新</button>
+                <button id="btnNexusAutoUpdate" class="btn">更新全部</button>
+                <button id="btnNexusAutoToggle" class="btn">自动更新设置</button>
+                <button id="btnNexusClearKey" class="btn danger-ghost">断开</button>
+              </div>
+            </div>
+            <div id="nexusAutoPanel" class="auto-panel hidden">
+              <label class="check-label"><input id="nexusAutoCheck" type="checkbox"> 启动应用时自动检查已安装模组的更新</label>
+              <label class="check-label"><input id="nexusAutoInstall" type="checkbox"> 发现更新后自动下载并安装（无需确认）</label>
+              <span class="muted small">检测到有新版本时会自动更新；普通账号遇到直链限制会在结果中提示手动打开网页。</span>
+            </div>
+            <div id="nexusUpdatePanel" class="nexus-update-panel hidden"></div>
+            <div class="nexus-toolbar">
+              <div class="search-box nexus-search">
+                <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+                <input id="nexusSearch" type="text" placeholder="搜索 Nexus 上的暗潮模组…" autocomplete="off" spellcheck="false">
+              </div>
+              <select id="nexusSort" class="select">
+                <option value="downloads">下载最多</option>
+                <option value="endorsements">点赞最多</option>
+                <option value="updated_at">最近更新</option>
+                <option value="created_at">最新发布</option>
+                <option value="relevance">相关度（配合关键词）</option>
+              </select>
+              <label class="check-label"><input id="nexusExcludeAdult" type="checkbox" checked> 隐藏成人内容</label>
+              <button id="btnNexusSearch" class="btn primary">搜索</button>
+            </div>
+            <div class="nexus-result-head">
+              <span id="nexusResultInfo">正在准备 Nexus 模组列表…</span>
+              <span class="pager"><button id="nexusPrev" class="btn small" disabled>上一页</button><button id="nexusNext" class="btn small" disabled>下一页</button></span>
+            </div>
+            <div id="nexusResults" class="nexus-results"></div>
+          </div>
+        </section>
+
         <section class="view" id="view-settings">
           <div class="settings-grid">
             <div class="panel">

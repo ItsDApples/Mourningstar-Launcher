@@ -84,6 +84,12 @@ internal static class Program
     private static int Int(JsonElement p, string name, int fallback = 0) =>
         p.ValueKind == JsonValueKind.Object && p.TryGetProperty(name, out var v) && v.TryGetInt32(out var n) ? n : fallback;
 
+    private static bool? BoolOpt(JsonElement p, string name) =>
+        p.ValueKind == JsonValueKind.Object && p.TryGetProperty(name, out var v) && v.ValueKind is JsonValueKind.True or JsonValueKind.False ? v.GetBoolean() : null;
+
+    private static int? IntOpt(JsonElement p, string name) =>
+        p.ValueKind == JsonValueKind.Object && p.TryGetProperty(name, out var v) && v.TryGetInt32(out var n) ? n : null;
+
     private static List<string> StrList(JsonElement p, string name)
     {
         var list = new List<string>();
@@ -139,6 +145,17 @@ internal static class Program
         "import_archive" => Import(ws, Str(p, "fileName"), Str(p, "base64"), Str(p, "mode", "auto")),
         "export_pack" => ws.ExportPack(Str(p, "mode", "enabled")),
         "delete_mod" => ws.DeleteMod(Str(p, "name")),
+        "nexus_state" => ws.GetNexusState(),
+        "nexus_set_key" => ws.SaveNexusKey(Str(p, "key")),
+        "nexus_clear_key" => ws.ClearNexusKey(),
+        "nexus_validate_key" => ws.ValidateNexusKey(),
+        "nexus_search" => ws.NexusSearch(Str(p, "term"), Str(p, "sort", "downloads"), Str(p, "direction", "DESC"), Int(p, "offset", 0), Int(p, "count", 24), BoolOpt(p, "excludeAdult")),
+        "nexus_get_mod" => ws.NexusGetMod(Int(p, "modId", 0)),
+        "nexus_install_mod" => ws.NexusInstallMod(Int(p, "modId", 0), IntOpt(p, "fileId")),
+        "nexus_check_updates" => ws.NexusCheckUpdates(),
+        "nexus_auto_update" => ws.NexusAutoUpdate(),
+        "nexus_untrack" => ws.NexusUntrack(Int(p, "modId", 0)),
+        "nexus_set_settings" => ws.SetNexusSettings(BoolOpt(p, "autoCheckOnStart"), BoolOpt(p, "autoInstallUpdates"), BoolOpt(p, "excludeAdult")),
         _ => throw new NotSupportedException("未知方法: " + method),
     };
 

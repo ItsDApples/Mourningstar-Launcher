@@ -1,0 +1,147 @@
+using System.IO.Compression;
+using System.Net;
+using System.Text;
+using Dmm.Core;
+using Xunit;
+
+namespace Dmm.Core.Tests;
+
+public sealed class NexusTests : IDisposable
+{
+    private sealed class FakeNexusHandler : HttpMessageHandler
+    {
+        public string RemoteVersion { get; set; } = "2.0.0";
+        public bool ForbidLink { get; set; }
+        public List<string> Requests { get; } = new();
+        public string? LastApiKey { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var url = request.RequestUri!.ToString();
+            Requests.Add(url);
+            if (request.RequestUri.Host == "cdn.example.test")
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(MakeZip()) });
+            if (request.Headers.TryGetValues("apikey", out var keys)) LastApiKey = keys.FirstOrDefault();
+            if (url.EndsWith("/v1/users/validate.json"))
+                return Json("{\"user_id\":123,\"name\":\"Tester\",\"is_premium\":true,\"is_supporter\":false,\"profile_url\":\"https://www.nexusmods.com/users/123\"}");
+            if (url.Contains("/files/777/download_link.json"))
+            {
+                if (ForbidLink) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden) { Content = new StringContent("{\"message\":\"Not premium\"}") });
+                return Json("[{\"name\":\"CDN\",\"short_name\":\"cdn\",\"URI\":\"https://cdn.example.test/files/TestModX-2.0.0.zip\"}]");
+            }
+            if (url.EndsWith("/v2/graphql"))
+            {
+                var body = request.Content!.ReadAsStringAsync(cancellationToken).GetAwaiter().GetResult();
+                if (body.Contains("query GameId")) return Json("{\"data\":{\"game\":{\"id\":\"42\",\"domainName\":\"warhammer40kdarktide\",\"name\":\"Darktide\"}}}");
+                if (body.Contains("query SearchMods"))
+                    return Json("{\"data\":{\"mods\":{\"totalCount\":1,\"nodes\":[{\"modId\":500,\"name\":\"TestModX\",\"summary\":\"demo summary\",\"author\":\"Tester\",\"version\":\"2.0.0\",\"downloads\":1234,\"endorsements\":56,\"fileSize\":1024,\"adultContent\":false,\"modCategory\":{\"name\":\"Gameplay\"}}]}}}");
+                if (body.Contains("query ModDetail"))
+                    return Json("{\"data\":{\"mod\":{\"modId\":500,\"name\":\"TestModX\",\"summary\":\"demo summary\",\"description\":\"[b]Hello[/b] <br /> world\",\"author\":\"Tester\",\"version\":\"" + RemoteVersion + "\",\"downloads\":1234,\"endorsements\":56,\"pictureUrl\":\"\",\"updatedAt\":\"2026-12-30T00:00:00Z\",\"modCategory\":{\"name\":\"Gameplay\"}},\"modFiles\":[{\"fileId\":777,\"name\":\"TestModX \" ,\"version\":\"" + RemoteVersion + "\",\"category\":\"MAIN\",\"sizeInBytes\":1024,\"totalDownloads\":100,\"date\":\"2026-12-30T00:00:00Z\"}]}}");
+            }
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("not found") });
+        }
+
+        public static HttpResponseMessage Json(string s) => new(HttpStatusCode.OK) { Content = new StringContent(s, Encoding.UTF8, "application/json") };
+
+        public static byte[] MakeZip()
+        {
+            using var ms = new MemoryStream();
+            using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, true))
+            {
+                var e = zip.CreateEntry("TestModX/TestModX.mod");
+                using var w = new StreamWriter(e.Open(), new UTF8Encoding(false));
+                w.Write("return { version = \"2.0.0\", packages = {} }");
+            }
+            return ms.ToArray();
+        }
+    }
+
+    private readonly string _root;
+    private readonly string _game;
+    private readonly string _data;
+    private readonly FakeNexusHandler _handler = new();
+    private readonly Workspace _ws;
+    private readonly string? _oldEnv;
+
+    public NexusTests()
+    {
+        _oldEnv = Environment.GetEnvironmentVariable("NEXUS_API_KEY");
+        Environment.SetEnvironmentVariable("NEXUS_API_KEY", "test-key");
+        _root = Path.Combine(Path.GetTempPath(), "dmm_nexus_tests_" + Guid.NewGuid().ToString("N"));
+        _data = Path.Combine(_root, "data");
+        _game = Path.Combine(_root, "game");
+        Directory.CreateDirectory(Path.Combine(_game, "mods"));
+        Directory.CreateDirectory(Path.Combine(_game, "bundle"));
+        _ws = new Workspace(_data) { NexusHandler = _handler };
+        Assert.True(_ws.SetGameDir(_game));
+    }
+
+    public void Dispose()
+    {
+        Environment.SetEnvironmentVariable("NEXUS_API_KEY", _oldEnv);
+        try { if (Directory.Exists(_root)) Directory.Delete(_root, true); } catch { }
+    }
+
+    [Fact]
+    public void ValidateAndSearch_UseApiKeyAndParseGraphQl()
+    {
+        var v = JsonDefaults.ToJson(_ws.ValidateNexusKey());
+        Assert.Contains("\"ok\": true", v);
+        Assert.Contains("Tester", v);
+        Assert.Contains("\"isPremium\": true", v);
+        var s = _ws.NexusSearch("TestMod", "downloads");
+        var json = JsonDefaults.ToJson(s);
+        Assert.Contains("\"ok\": true", json);
+        Assert.Contains("\"totalCount\": 1", json);
+        Assert.Contains("TestModX", json);
+        Assert.Equal("test-key", _handler.LastApiKey);
+        Assert.Contains(_handler.Requests, r => r.EndsWith("/v2/graphql"));
+    }
+
+    [Fact]
+    public void Search_WithoutKey_ReturnsNeedKey()
+    {
+        Environment.SetEnvironmentVariable("NEXUS_API_KEY", null);
+        var json = JsonDefaults.ToJson(_ws.NexusSearch("anything"));
+        Assert.Contains("\"ok\": false", json);
+        Assert.Contains("\"needKey\": true", json);
+    }
+
+    [Fact]
+    public void Install_CheckUpdate_AndAutoUpdate_RoundTrip()
+    {
+        var install = _ws.NexusInstallMod(500);
+        var ijson = JsonDefaults.ToJson(install);
+        Assert.Contains("\"ok\": true", ijson);
+        Assert.Contains("TestModX", ijson);
+        Assert.Contains("已安装", ijson);
+        Assert.True(Directory.Exists(Path.Combine(_game, "mods", "TestModX")));
+        Assert.True(File.Exists(Path.Combine(_ws.NexusDownloadsDir, "TestModX-777.zip")));
+        var state0 = JsonDefaults.ToJson(_ws.GetNexusState());
+        Assert.Contains("\"trackedCount\": 1", state0);
+        Assert.Contains("\"updateCount\": 0", state0);
+
+        _handler.RemoteVersion = "2.1.0";
+        var check = JsonDefaults.ToJson(_ws.NexusCheckUpdates());
+        Assert.Contains("\"updateCount\": 1", check);
+        Assert.Contains("\"updateAvailable\": true", check);
+        Assert.Contains("2.1.0", check);
+        var auto = JsonDefaults.ToJson(_ws.NexusAutoUpdate());
+        Assert.Contains("\"ok\": true", auto);
+        Assert.Contains("自动更新完成：成功 1，失败 0", auto);
+        var state1 = JsonDefaults.ToJson(_ws.GetNexusState());
+        Assert.Contains("\"updateCount\": 0", state1);
+        Assert.Contains("\"version\": \"2.1.0\"", state1);
+    }
+
+    [Fact]
+    public void Install_WhenNexusForbidsDirectLink_ReturnsManualFallback()
+    {
+        _handler.ForbidLink = true;
+        var json = JsonDefaults.ToJson(_ws.NexusInstallMod(500));
+        Assert.Contains("\"ok\": false", json);
+        Assert.Contains("\"requiresManual\": true", json);
+        Assert.Contains("tab=files", json);
+        Assert.False(Directory.Exists(Path.Combine(_game, "mods", "TestModX")));
+    }
+}

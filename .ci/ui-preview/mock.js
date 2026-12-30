@@ -44,6 +44,18 @@
     { id: 'pack_backup_20261229_203112_004', type: 'pack', created: '2026-12-29T20:31:12', sizeBytes: 188743680, modCount: 14 },
     { id: 'dmf_backup_20261229_194020_310', type: 'dmf', created: '2026-12-29T19:40:20', sizeBytes: 923140, modCount: 0 },
   ];
+  const nexusTracking = [
+    { modId: 101, name: 'NumericUI', author: 'Krauz', version: '3.8.2', latestVersion: '3.9.0', updateAvailable: true, installedName: 'NumericUI', fileId: 5501, fileName: 'NumericUI 3.9.0', installedAt: '2026-12-28T20:10:00', lastChecked: '2026-12-30T21:50:00', pageUrl: 'https://www.nexusmods.com/warhammer40kdarktide/mods/101' },
+    { modId: 102, name: 'Enhanced Weapon Info', author: 'Ash', version: '2.4.1', latestVersion: '2.4.1', updateAvailable: false, installedName: 'Enhanced Weapon Info', fileId: 5502, fileName: 'Enhanced Weapon Info 2.4.1', installedAt: '2026-12-28T20:15:00', lastChecked: '2026-12-30T21:50:00', pageUrl: 'https://www.nexusmods.com/warhammer40kdarktide/mods/102' },
+  ];
+  const nexusNodes = [
+    { modId: 101, name: 'NumericUI', summary: 'Customizable numeric HUD elements for health, toughness, ammo and abilities.', author: 'Krauz', version: '3.9.0', downloads: 482300, endorsements: 12840, fileSize: 184320, adultContent: false, pictureUrl: '', thumbnailUrl: '', modCategory: { name: 'User Interface' }, updatedAt: '2026-12-28T12:00:00Z', createdAt: '2024-03-01T10:00:00Z' },
+    { modId: 102, name: 'Enhanced Weapon Info', summary: 'Adds detailed weapon statistics and inspect panels to the arsenal screen.', author: 'Ash', version: '2.4.1', downloads: 152340, endorsements: 4321, fileSize: 245760, adultContent: false, pictureUrl: '', thumbnailUrl: '', modCategory: { name: 'User Interface' }, updatedAt: '2026-12-20T12:00:00Z' },
+    { modId: 103, name: 'Scoreboard', summary: 'Detailed post-mission statistics for every member of the strike team.', author: 'kenton', version: '4.1.0', downloads: 399120, endorsements: 9210, fileSize: 92160, adultContent: false, pictureUrl: '', thumbnailUrl: '', modCategory: { name: 'User Interface' }, updatedAt: '2026-12-18T08:00:00Z' },
+    { modId: 104, name: 'BetterBots', summary: 'Improves bot pathing, combat awareness and revive behaviour.', author: 'Grimal', version: '2.1.4', downloads: 128900, endorsements: 3400, fileSize: 412672, adultContent: false, pictureUrl: '', thumbnailUrl: '', modCategory: { name: 'Gameplay' }, updatedAt: '2026-12-10T09:00:00Z' },
+    { modId: 105, name: 'Healthbars', summary: 'Displays compact health bars above enemies and elites.', author: 'Fightkana', version: '1.7.2', downloads: 93750, endorsements: 2210, fileSize: 138240, adultContent: false, pictureUrl: '', thumbnailUrl: '', modCategory: { name: 'User Interface' }, updatedAt: '2026-11-29T09:00:00Z' },
+    { modId: 106, name: 'Tertium Explorer', summary: 'Community map notes and collectible tracking for every mission zone.', author: 'Nyx', version: '0.9.4', downloads: 41200, endorsements: 880, fileSize: 655360, adultContent: false, pictureUrl: '', thumbnailUrl: '', modCategory: { name: 'Miscellaneous' }, updatedAt: '2026-11-12T09:00:00Z' },
+  ];
   const logLines = [
     'info: Application started, build 1.7.2',
     'info: Loading mod framework from mods/base',
@@ -79,6 +91,15 @@
       added: ['Crosshair HUD'], removed: ['Scoreboard', 'Hub Hotkeys', 'Spidey Sense', 'Tertium Explorer', 'Buff HUD Improvements'],
       kept: ['NumericUI', 'Enhanced Weapon Info', 'Healthbars'], reordered: true, moved: ['Healthbars', 'NumericUI', 'Enhanced Weapon Info'], missingOnDisk: [],
     };
+    if (method === 'nexus_state') return { ok: true, hasKey: true, keySource: 'dpapi', gameDomain: 'warhammer40kdarktide', autoCheckOnStart: false, autoInstallUpdates: false, excludeAdult: true, lastCheck: '2026-12-30T21:50:00', lastResult: '1 个更新可用', trackedCount: nexusTracking.length, updateCount: 1, tracking: nexusTracking };
+    if (method === 'nexus_validate_key') return { ok: true, name: 'DApples', userId: '124063865', isPremium: true, isSupporter: false, profileUrl: 'https://www.nexusmods.com/users/124063865' };
+    if (method === 'nexus_search') return { ok: true, totalCount: 137, count: nexusNodes.length, offset: params.offset || 0, nodes: nexusNodes, sort: params.sort || 'downloads', direction: 'DESC', gameDomain: 'warhammer40kdarktide' };
+    if (method === 'nexus_get_mod') return { ok: true, mod: { modId: params.modId, name: nexusNodes[0].name, summary: nexusNodes[0].summary, description: 'NumericUI gives you full control over your HUD.\n\n[b]Features[/b]\n- Health and toughness numbers\n- Magazine and reserve ammo counts\n- Ability cooldown timers\n- Fully customizable layout', author: 'Krauz', version: '3.9.0', downloads: 482300, endorsements: 12840, updatedAt: '2026-12-28T12:00:00Z', modCategory: { name: 'User Interface' } }, files: [
+      { fileId: 5501, name: 'NumericUI 3.9.0', version: '3.9.0', category: 'MAIN', sizeInBytes: 184320, totalDownloads: 482300, date: '2026-12-28T12:00:00Z' },
+      { fileId: 5490, name: 'NumericUI 3.8.2', version: '3.8.2', category: 'OLD_VERSION', sizeInBytes: 180224, totalDownloads: 12000, date: '2026-11-02T12:00:00Z' },
+      { fileId: 5502, name: 'NumericUI Optional Presets', version: '1.2', category: 'OPTIONAL', sizeInBytes: 24576, totalDownloads: 8600, date: '2026-12-28T12:00:00Z' },
+    ], descriptionText: 'NumericUI gives you full control over your HUD.\n\nFeatures\n- Health and toughness numbers\n- Magazine and reserve ammo counts\n- Ability cooldown timers\n- Fully customizable layout', pageUrl: 'https://www.nexusmods.com/warhammer40kdarktide/mods/101' };
+    if (method === 'nexus_check_updates') return { ok: true, checkedCount: nexusTracking.length, trackCount: nexusTracking.length, updateCount: 1, updates: [nexusTracking[0]], tracking: nexusTracking, failed: [], lastCheck: '2026-12-30T22:00:00', message: '1 个更新可用' };
     if (method === 'read_logs') return {
       found: true, distro: 'Steam', path: 'C:\\Users\\Player\\AppData\\Roaming\\Fatshark\\Darktide\\console_logs\\console-2026-12-29-21.04.55.log',
       lines: logLines.map((text, i) => ({ n: i + 1, level: /error/i.test(text) ? 'error' : /warning/i.test(text) ? 'warn' : 'info', text })),

@@ -75,6 +75,8 @@ code { font-family: var(--mono); font-size: 12px; background: rgba(255,255,255,.
 .nav-btn svg { width: 21px; height: 21px; }
 .nav-btn:hover { color: var(--text); background: rgba(255,255,255,.045); }
 .nav-btn.active { color: var(--amber); background: rgba(246, 181, 74, .11); }
+.nav-btn { position: relative; }
+.nav-badge { position: absolute; top: 4px; right: 6px; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 999px; background: var(--red); color: #fff; font-size: 9.5px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
 .rail-bottom { margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; }
 .launch-btn, .kill-btn {
   width: 58px; border-radius: 14px; border: 1px solid transparent; display: flex; flex-direction: column; align-items: center; gap: 3px;
@@ -327,3 +329,58 @@ button:focus-visible, input:focus-visible { outline: 2px solid rgba(246, 181, 74
   .toolbar { flex-wrap: wrap; }
   .toolbar-actions { margin-left: 0; flex-wrap: wrap; }
 }
+
+/* ---------------- Nexus 发现 / 下载 / 自动更新 ---------------- */
+input[type="password"] { height: 36px; width: 100%; background: #0f141e; border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; outline: none; font-size: 13px; transition: border-color .16s ease, box-shadow .16s ease; }
+input[type="password"]::placeholder { color: #5f6c85; }
+input[type="password"]:focus { border-color: rgba(246, 181, 74, .65); box-shadow: 0 0 0 3px rgba(246, 181, 74, .12); }
+input[type="checkbox"] { accent-color: var(--amber); width: 14px; height: 14px; }
+.select { height: 34px; background: #0f141e; color: var(--text-2); border: 1px solid var(--line); border-radius: 10px; padding: 0 10px; font: inherit; font-size: 12.5px; outline: none; }
+.select:focus { border-color: rgba(246,181,74,.6); color: var(--text); }
+.check-label { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-2); cursor: pointer; white-space: nowrap; }
+.nexus-main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-top: 13px; }
+.nexus-setup { margin: 26px auto 0; max-width: 700px; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 26px; display: flex; flex-direction: column; gap: 13px; box-shadow: var(--shadow); }
+.nexus-setup h3 { margin: 0; font-size: 18px; font-weight: 650; }
+.nexus-setup p { margin: 0; line-height: 1.75; }
+.row-icon.big { width: 44px; height: 44px; border-radius: 12px; }
+.row-icon.big svg { width: 23px; height: 23px; }
+.nexus-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.nexus-account { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.auto-panel { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 10px 13px; margin-bottom: 10px; background: rgba(246,181,74,.045); border: 1px solid rgba(246,181,74,.17); border-radius: 11px; font-size: 12px; }
+.nexus-update-panel { background: var(--panel); border: 1px solid var(--line); border-radius: 13px; margin-bottom: 11px; overflow: hidden; flex-shrink: 0; max-height: 195px; overflow-y: auto; }
+.nexus-update-panel .up-head { display: flex; align-items: center; justify-content: space-between; padding: 9px 13px; border-bottom: 1px solid var(--line-soft); font-size: 12px; color: var(--text-2); }
+.nexus-update-panel .up-row { display: flex; align-items: center; gap: 10px; padding: 8px 13px; border-bottom: 1px solid var(--line-soft); font-size: 12.5px; }
+.nexus-update-panel .up-row:last-child { border-bottom: 0; }
+.up-name { flex: 1; min-width: 0; font-weight: 560; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ver-chip { font-family: var(--mono); font-size: 11px; padding: 2px 7px; border-radius: 6px; background: var(--panel-3); color: var(--text-2); white-space: nowrap; }
+.ver-chip.new { color: var(--amber-strong); background: rgba(246,181,74,.1); }
+.nexus-toolbar { display: flex; align-items: center; gap: 9px; margin-bottom: 10px; flex-wrap: wrap; flex-shrink: 0; }
+.search-box.nexus-search { max-width: none; flex: 1 1 280px; }
+.nexus-result-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--muted); font-size: 12px; margin-bottom: 9px; flex-shrink: 0; }
+.pager { display: inline-flex; gap: 6px; }
+.nexus-results { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 11px; align-content: start; padding: 1px 2px 18px; }
+.nexus-card { background: var(--panel); border: 1px solid var(--line); border-radius: 13px; overflow: hidden; display: flex; flex-direction: column; min-height: 190px; transition: border-color .15s ease, background-color .15s ease; }
+.nexus-card:hover { border-color: #3a4b66; background: #171e2b; }
+.nexus-thumb { height: 112px; background: linear-gradient(135deg, #1d2738, #141b28); position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; color: #45536c; }
+.nexus-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.nexus-thumb svg { width: 38px; height: 38px; opacity: .65; }
+.nexus-card-body { padding: 11px 13px 12px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+.nexus-card-title { margin: 0; font-size: 14px; font-weight: 650; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.nexus-card-by { font-size: 11.5px; color: var(--muted); display: flex; gap: 7px; align-items: center; flex-wrap: wrap; }
+.nexus-card-summary { font-size: 12px; color: var(--text-2); line-height: 1.55; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 37px; }
+.nexus-card-stats { display: flex; align-items: center; gap: 10px; font-size: 11px; color: var(--muted); margin-top: auto; padding-top: 3px; font-variant-numeric: tabular-nums; }
+.nexus-card-stats b { color: var(--text-2); font-weight: 600; }
+.nexus-card-acts { display: flex; gap: 7px; margin-top: 3px; }
+.nexus-card-acts .btn { flex: 1; height: 30px; font-size: 12px; border-radius: 8px; }
+.nexus-card-installed { font-size: 10.5px; color: var(--green); white-space: nowrap; }
+.nexus-card-update { font-size: 10.5px; color: var(--amber-strong); white-space: nowrap; }
+.nexus-empty { grid-column: 1 / -1; padding: 40px 20px; text-align: center; color: var(--muted); }
+.nexus-empty strong { display: block; color: var(--text-2); font-size: 14px; margin-bottom: 5px; }
+.modal-box.nexus-modal { width: min(680px, calc(100vw - 36px)); max-height: 84vh; overflow-y: auto; }
+.nexus-modal .nm-meta { display: flex; flex-wrap: wrap; gap: 7px; margin: 8px 0 12px; }
+.nexus-modal .nm-desc { font-size: 12.5px; line-height: 1.75; color: var(--text-2); white-space: pre-wrap; user-select: text; max-height: 210px; overflow-y: auto; background: #121924; border: 1px solid var(--line-soft); border-radius: 10px; padding: 11px 12px; margin-bottom: 13px; }
+.nexus-files { display: flex; flex-direction: column; gap: 6px; margin-bottom: 15px; }
+.nexus-file { display: flex; align-items: center; gap: 10px; padding: 9px 10px; background: #141c29; border: 1px solid var(--line-soft); border-radius: 10px; }
+.nexus-file-main { flex: 1; min-width: 0; }
+.nexus-file-name { font-size: 12.5px; font-weight: 560; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nexus-file-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
