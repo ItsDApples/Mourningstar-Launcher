@@ -20,6 +20,8 @@ exports/
 webview_profile/
 app.log
 *.log
+__pycache__/
+*.pyc
 
 # Local preview / scratch
 .preview/
