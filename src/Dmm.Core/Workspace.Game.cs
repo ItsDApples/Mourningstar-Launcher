@@ -29,7 +29,7 @@ public sealed partial class Workspace
         SimulatedGameRunning = running;
     }
 
-    public object GetGameProcessInfo()
+    public GameProcessInfo GetGameProcessInfo()
     {
         try
         {
