@@ -33,7 +33,8 @@ New-Item -ItemType Directory -Force -Path $binDir | Out-Null
 $hostExe = Join-Path $publishDir "dmm-host.exe"
 if (-not (Test-Path $hostExe)) { throw "dmm-host.exe was not produced at $hostExe" }
 Copy-Item $hostExe (Join-Path $binDir "dmm-host-$triple.exe") -Force
-Write-Host "C# host ready: $(Join-Path $binDir "dmm-host-$triple.exe")"
+$hostSizeMb = [math]::Round((Get-Item $hostExe).Length / 1MB, 2)
+Write-Host "C# host ready: $(Join-Path $binDir "dmm-host-$triple.exe") ($hostSizeMb MB)"
 
 if (-not $SkipTauri) {
   Push-Location $root

@@ -60,6 +60,36 @@ jobs:
         shell: pwsh
         run: ./scripts/build.ps1 -SkipTests -SkipTauri
 
+      - name: Smoke test trimmed C# sidecar
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem "src-tauri/binaries/dmm-host-*.exe" | Select-Object -First 1
+          if (-not $exe) { throw "dmm-host sidecar missing" }
+          $psi = [System.Diagnostics.ProcessStartInfo]::new($exe.FullName)
+          $psi.UseShellExecute = $false
+          $psi.RedirectStandardInput = $true
+          $psi.RedirectStandardOutput = $true
+          $psi.RedirectStandardError = $true
+          $psi.CreateNoWindow = $true
+          $psi.StandardOutputEncoding = [System.Text.Encoding]::UTF8
+          $psi.StandardErrorEncoding = [System.Text.Encoding]::UTF8
+          $proc = [System.Diagnostics.Process]::Start($psi)
+          $data = Join-Path $env:RUNNER_TEMP ("dmm-smoke-" + [guid]::NewGuid().ToString("N"))
+          $proc.StandardInput.WriteLine((@{ id = 1; method = "ping"; params = @{} } | ConvertTo-Json -Compress))
+          $proc.StandardInput.WriteLine((@{ id = 2; method = "status"; params = @{} } | ConvertTo-Json -Compress))
+          $proc.StandardInput.WriteLine((@{ id = 3; method = "nexus_state"; params = @{} } | ConvertTo-Json -Compress))
+          $proc.StandardInput.WriteLine((@{ id = 4; method = "get_mods"; params = @{} } | ConvertTo-Json -Compress))
+          $proc.StandardInput.Close()
+          $out = $proc.StandardOutput.ReadToEnd()
+          $err = $proc.StandardError.ReadToEnd()
+          if (-not $proc.WaitForExit(20000)) { try { $proc.Kill() } catch {}; throw "sidecar smoke test timed out" }
+          Write-Host $out
+          if ($err) { Write-Host "STDERR: $err" }
+          if ($out -notmatch '"id":1,"ok":true' -or $out -notmatch '"id":2,"ok":true' -or $out -notmatch '"id":3,"ok":true' -or $out -notmatch '"id":4,"ok":true') { throw "trimmed sidecar smoke test failed" }
+          if ($proc.ExitCode -ne 0) { throw "sidecar exit code $($proc.ExitCode)" }
+          $hostMb = [math]::Round($exe.Length / 1MB, 2)
+          "Sidecar size: $hostMb MB (trimmed self-contained single-file, compressed)" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+
       - name: Rust format + clippy
         shell: pwsh
         working-directory: src-tauri
@@ -78,18 +108,18 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist-ci | Out-Null
-          $raw = "src-tauri/target/release/dmm-tauri.exe"
-          if (Test-Path $raw) { Copy-Item $raw "dist-ci/DarktideModManager-Tauri.exe" -Force }
+          $version = (Get-Content "src-tauri/tauri.conf.json" -Raw | ConvertFrom-Json).version
           $installer = Get-ChildItem "src-tauri/target/release/bundle/nsis/*.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $installer) { throw "NSIS installer was not produced" }
-          Copy-Item $installer.FullName ("dist-ci/" + $installer.Name) -Force
+          Copy-Item $installer.FullName ("dist-ci/DarktideModManager-Tauri_v${version}_x64-setup.exe") -Force
           Copy-Item LICENSE, README.md, THIRD_PARTY_LICENSES.md dist-ci -Force
-          Compress-Archive -Path "dist-ci/*" -DestinationPath "dist-ci/DarktideModManager-Tauri-${{ github.run_number }}.zip" -Force
           Get-ChildItem dist-ci -File | Where-Object { $_.Name -ne "SHA256SUMS.txt" } | ForEach-Object {
             $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
             "$h  $($_.Name)"
           } | Set-Content dist-ci/SHA256SUMS.txt -Encoding ascii
           Get-Content dist-ci/SHA256SUMS.txt
+          $totalMb = [math]::Round(((Get-ChildItem dist-ci -File | Measure-Object Length -Sum).Sum / 1MB), 2)
+          "Artifact (installer + docs + checksums, no duplicate archive): $totalMb MB" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
 
       - name: Upload Windows build
         uses: actions/upload-artifact@v4

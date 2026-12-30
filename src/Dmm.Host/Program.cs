@@ -18,8 +18,6 @@ internal static class Program
     private static int Main(string[] args)
     {
         try { Console.InputEncoding = new UTF8Encoding(false); Console.OutputEncoding = new UTF8Encoding(false); } catch { }
-        Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
-        Application.EnableVisualStyles();
         foreach (var i in Enumerable.Range(0, Math.Max(0, args.Length - 1)))
             if (args[i] == "--resource-dir") Environment.SetEnvironmentVariable("DMM_RESOURCE_DIR", args[i + 1]);
         var dataDir = ResolveDataDir(args);
@@ -118,7 +116,7 @@ internal static class Program
         "check_deps" => ws.CheckDependencies(),
         "detect_game_dir" => new { ok = true, dir = ws.DetectGameDir() ?? "", candidates = ws.DiagnoseGameDirCandidates().Select(c => new { source = c.Label, path = c.Path, exists = c.Exists, valid = c.Valid }) },
         "set_game_dir" => new { ok = ws.SetGameDir(Str(p, "path")) },
-        "pick_folder" => PickFolder(),
+        "pick_folder" => new { ok = false, error = "文件夹选择由 Tauri 原生对话框处理" },
         "get_profiles" => new { profiles = ws.GetProfiles() },
         "save_profile" => SaveProfile(ws, Str(p, "name")),
         "profile_preview" => ws.PreviewProfile(Str(p, "name")),
@@ -159,19 +157,6 @@ internal static class Program
         "nexus_set_settings" => ws.SetNexusSettings(BoolOpt(p, "autoCheckOnStart"), BoolOpt(p, "autoInstallUpdates"), BoolOpt(p, "excludeAdult")),
         _ => throw new NotSupportedException("未知方法: " + method),
     };
-
-    private static object PickFolder()
-    {
-        using var dialog = new FolderBrowserDialog
-        {
-            Description = "选择暗潮游戏目录（包含 bundle 或 mods 的那一层）",
-            UseDescriptionForTitle = true,
-            ShowNewFolderButton = false,
-        };
-        return dialog.ShowDialog() == DialogResult.OK
-            ? (object)new { ok = true, path = dialog.SelectedPath }
-            : new { ok = false, cancelled = true };
-    }
 
     private static object SaveProfile(Workspace ws, string name)
     {

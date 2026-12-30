@@ -20,6 +20,12 @@
   };
 
   async function rpc(method, params = {}) {
+    if (method === 'pick_folder' && window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke && typeof window.__DMM_INVOKE__ !== 'function') {
+      try {
+        const path = await window.__TAURI__.core.invoke('pick_folder');
+        return path ? { ok: true, path } : { ok: false, cancelled: true };
+      } catch (e) { throw new Error(e && e.message ? e.message : String(e)); }
+    }
     if (typeof window.__DMM_INVOKE__ === 'function') return window.__DMM_INVOKE__(method, params);
     if (window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke) {
       return window.__TAURI__.core.invoke('dmm_call', { method, params });

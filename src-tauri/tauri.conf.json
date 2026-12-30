@@ -40,7 +40,8 @@
     "resources": ["resources/dmf_payload"],
     "windows": {
       "nsis": {
-        "installMode": "currentUser"
+        "installMode": "currentUser",
+        "compression": "lzma"
       }
     }
   }
