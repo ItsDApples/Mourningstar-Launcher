@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="mystic">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark">
+  <meta name="color-scheme" content="light">
   <title>暗潮 Mod 管理器 · DMM Next</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="styles.css">
@@ -233,6 +233,19 @@
 
         <section class="view" id="view-settings">
           <div class="settings-grid">
+            <div class="panel appearance-panel">
+              <h3>外观主题</h3>
+              <p class="muted">沿用原来的六套主题色，界面改为浅色流体玻璃风格。选择后立即生效并记住。</p>
+              <div class="theme-swatches" id="themeSwatches" role="group" aria-label="主题色">
+                <button class="theme-swatch" data-theme="abyss" style="--sw-a:#3fbf7f;--sw-b:#0f9f70" aria-pressed="false"><span class="sw-dot"></span><span class="sw-label">深渊暗潮</span><span class="sw-sub">Emerald</span></button>
+                <button class="theme-swatch" data-theme="pleasure" style="--sw-a:#c77dff;--sw-b:#8b4dff" aria-pressed="false"><span class="sw-dot"></span><span class="sw-label">欢愉紫</span><span class="sw-sub">Amethyst</span></button>
+                <button class="theme-swatch" data-theme="plague" style="--sw-a:#9bbf3f;--sw-b:#6c9618" aria-pressed="false"><span class="sw-dot"></span><span class="sw-label">疫病绿</span><span class="sw-sub">Verdigris</span></button>
+                <button class="theme-swatch" data-theme="rage" style="--sw-a:#ff6b3d;--sw-b:#e04a1f" aria-pressed="false"><span class="sw-dot"></span><span class="sw-label">愤怒红</span><span class="sw-sub">Ember</span></button>
+                <button class="theme-swatch" data-theme="mystic" style="--sw-a:#5aa9ff;--sw-b:#0a84ff" aria-pressed="true"><span class="sw-dot"></span><span class="sw-label">神秘蓝</span><span class="sw-sub">Azure</span></button>
+                <button class="theme-swatch" data-theme="emperor" style="--sw-a:#ffc53d;--sw-b:#e5a512" aria-pressed="false"><span class="sw-dot"></span><span class="sw-label">帝皇金</span><span class="sw-sub">Gilded</span></button>
+              </div>
+            </div>
+
             <div class="panel">
               <h3>游戏目录</h3>
               <p class="muted">选择包含 <code>bundle</code> 或 <code>mods</code> 的那一层文件夹。</p>
@@ -306,6 +319,7 @@
 
   <div id="toastHost" class="toast-host" aria-live="polite"></div>
   <div id="modalRoot" class="modal-root hidden" role="dialog" aria-modal="true"></div>
+  <div id="themeFlash" class="theme-flash" aria-hidden="true"></div>
   <script src="app.js"></script>
 </body>
 </html>

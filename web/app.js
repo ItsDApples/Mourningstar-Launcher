@@ -38,6 +38,31 @@
     '为了帝皇，为了人类。', '特提恩不会陷落。', '信念是最坚固的壁垒。',
     '黑暗之中，仍需有人点燃火炬。', '职责与荣耀，至死方休。',
   ];
+  const UI_THEMES = ['abyss', 'pleasure', 'plague', 'rage', 'mystic', 'emperor'];
+  const UI_THEME_KEY = 'dmm_ui_theme_v2';
+  function applyUiTheme(name, animate = true) {
+    if (!UI_THEMES.includes(name)) name = 'mystic';
+    document.documentElement.dataset.theme = name;
+    try { localStorage.setItem(UI_THEME_KEY, name); } catch { /* 忽略存储失败 */ }
+    document.querySelectorAll('.theme-swatch').forEach((b) => {
+      const on = b.dataset.theme === name;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    if (animate) {
+      const flash = $('themeFlash');
+      if (flash) { flash.classList.remove('run'); void flash.offsetWidth; flash.classList.add('run'); }
+    }
+  }
+  function pulseRow(name) {
+    requestAnimationFrame(() => {
+      const rows = Array.from(document.querySelectorAll('.mod-row')).filter((r) => r.dataset.name === name);
+      rows.forEach((el) => {
+        el.classList.remove('row-pop'); void el.offsetWidth; el.classList.add('row-pop');
+        el.addEventListener('animationend', () => el.classList.remove('row-pop'), { once: true });
+      });
+    });
+  }
   const VIEW_META = {
     mods: ['模组', '管理启停与加载顺序'],
     profiles: ['预设', '整套启停 + 顺序快照，一键切换'],
@@ -354,6 +379,7 @@
     state.selected = name;
     dragName = null; dropTarget = null;
     renderMods(); renderDetail();
+    pulseRow(name);
     if (wasOn || target === 'on') nextQuote();
   }
 
@@ -363,6 +389,7 @@
     else state.enabledOrder.push(name);
     state.selected = name;
     renderMods(); renderDetail();
+    pulseRow(name);
     nextQuote();
   }
 
@@ -805,14 +832,14 @@
     $('nexusPrev').disabled = state.nexusOffset <= 0;
     $('nexusNext').disabled = state.nexusOffset + 24 >= state.nexusTotal;
     if (!list.length) { host.innerHTML = '<div class="nexus-empty"><strong>没有找到匹配的模组</strong>换个关键词，或切换排序 / 检查是否启用了「隐藏成人内容」。</div>'; return; }
-    host.innerHTML = list.map((m) => {
+    host.innerHTML = list.map((m, idx) => {
       const id = Number(m.modId); const t = trackMap.get(id);
       const author = m.author || (m.uploader && m.uploader.name) || '未知作者';
       const category = (m.modCategory && m.modCategory.name) || '';
       const pic = m.pictureUrl || m.thumbnailUrl || '';
       const img = pic ? `<img src="${esc(pic)}" alt="" loading="lazy" onerror="this.remove()">` : '<svg viewBox="0 0 24 24"><path d="M12 3 21 12 12 21 3 12Z"/><circle cx="12" cy="12" r="2.6"/></svg>';
       const installed = t ? (t.updateAvailable ? `<span class="nexus-card-update">可更新 → ${esc(t.latestVersion || '新版本')}</span>` : `<span class="nexus-card-installed">✓ 已安装 ${esc(t.version || '')}</span>`) : '';
-      return `<article class="nexus-card">
+      return `<article class="nexus-card" style="--i:${Math.min(idx, 6) * 22}ms">
         <div class="nexus-thumb">${img}</div>
         <div class="nexus-card-body">
           <h3 class="nexus-card-title" title="${esc(m.name || '')}">${esc(m.name || '')}</h3>
@@ -972,6 +999,7 @@
 
   function bindEvents() {
     document.querySelectorAll('.nav-btn').forEach((b) => b.addEventListener('click', () => switchView(b.dataset.view)));
+    document.querySelectorAll('.theme-swatch').forEach((b) => b.addEventListener('click', () => applyUiTheme(b.dataset.theme, true)));
 
     $('modSearch').addEventListener('input', (e) => {
       state.search = e.target.value;
@@ -1081,6 +1109,9 @@
   }
 
   async function init() {
+    let savedTheme = 'mystic';
+    try { savedTheme = localStorage.getItem(UI_THEME_KEY) || 'mystic'; } catch { /* 忽略 */ }
+    applyUiTheme(savedTheme, false);
     bindEvents();
     let attempts = 0;
     while (attempts < 25) {

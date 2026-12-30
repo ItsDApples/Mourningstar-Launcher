@@ -77,11 +77,20 @@ def main():
         page.locator('.nexus-card [data-nx-detail]').first.click(); page.wait_for_timeout(500)
         page.screenshot(path=str(out / "07-nexus-detail-1180x790.png"))
         results.append({"shot": "07-nexus-detail-1180x790.png", "state": page.evaluate("() => ({ modal: !document.getElementById('modalRoot').classList.contains('hidden'), files: document.querySelectorAll('.nexus-file').length })")})
+        page.locator('#nmClose').click(); page.wait_for_timeout(250)
+        # Switch one of the six original accent themes and verify it applies + persists in the page
+        page.locator('.nav-btn[data-view="settings"]').click(); page.wait_for_timeout(450)
+        page.locator('.theme-swatch[data-theme="rage"]').click(); page.wait_for_timeout(650)
+        page.screenshot(path=str(out / "08-settings-rage-theme-1180x790.png"))
+        results.append({"shot": "08-settings-rage-theme-1180x790.png", "state": page.evaluate("() => ({ theme: document.documentElement.dataset.theme, active: document.querySelectorAll('.theme-swatch.active').length, stored: localStorage.getItem('dmm_ui_theme_v2') })")})
+        page.locator('.nav-btn[data-view="mods"]').click(); page.wait_for_timeout(600)
+        page.screenshot(path=str(out / "09-mods-rage-theme-1180x790.png"))
+        results.append({"shot": "09-mods-rage-theme-1180x790.png", "state": page.evaluate("() => ({ theme: document.documentElement.dataset.theme, active: (document.querySelector('.view.active') || {}).id })")})
         browser.close()
     (out / "preview-report.json").write_text(json.dumps({"results": results, "errors": errors}, ensure_ascii=False, indent=2), encoding="utf-8")
     server.shutdown()
     print("errors:", errors)
-    bad = [r for r in results if r.get("state", {}).get("countOn") not in (None, "8") or (r["shot"].startswith("01-") and r["state"].get("detailTitle") != "增强武器信息") or (r["shot"].startswith("06-") and (r["state"].get("cards") != 6 or r["state"].get("tracked") != 2)) or (r["shot"].startswith("07-") and (not r["state"].get("modal") or r["state"].get("files") != 3))]
+    bad = [r for r in results if r.get("state", {}).get("countOn") not in (None, "8") or (r["shot"].startswith("01-") and r["state"].get("detailTitle") != "增强武器信息") or (r["shot"].startswith("06-") and (r["state"].get("cards") != 6 or r["state"].get("tracked") != 2)) or (r["shot"].startswith("07-") and (not r["state"].get("modal") or r["state"].get("files") != 3)) or (r["shot"].startswith("08-") and (r["state"].get("theme") != "rage" or r["state"].get("active") != 1 or r["state"].get("stored") != "rage")) or (r["shot"].startswith("09-") and (r["state"].get("theme") != "rage" or r["state"].get("active") != "view-mods"))]
     if bad or errors:
         print("BAD", json.dumps(bad, ensure_ascii=False)); return 1
     print("OK", len(results), "screenshots")
