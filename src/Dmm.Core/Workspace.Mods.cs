@@ -283,6 +283,40 @@ public sealed partial class Workspace
         return true;
     }
 
+    /// <summary>
+    /// 把清单行尾的整合包注释并入「我的备注」，并从加载清单对应行移除该注释（启用/停用状态、顺序与独立注释不变）。
+    /// 两边文本有包含关系时只保留较完整的一份，避免重复；写清单前照常自动备份。
+    /// </summary>
+    public object MergePackNote(string name) => WithWriteGuard<object>(() =>
+    {
+        lock (_gate)
+        {
+            var key = (name ?? "").Trim();
+            if (key.Length == 0) return new { ok = false, error = "缺少模组名" };
+            var entries = NormalizeEntries(ReadLoadOrder());
+            var targets = entries.Where(e => e.IsModLike && e.Name == key).ToList();
+            var packNote = targets.Select(e => e.Annotation).FirstOrDefault(a => !string.IsNullOrWhiteSpace(a))?.Trim() ?? "";
+            if (packNote.Length == 0) return new { ok = false, error = "当前模组没有整合包注释" };
+            var notes = LoadNotes();
+            notes.TryGetValue(key, out var personal);
+            personal = (personal ?? "").Trim();
+            string merged;
+            if (personal.Length == 0) merged = packNote;
+            else if (personal == packNote || personal.Contains(packNote, StringComparison.Ordinal)) merged = personal;
+            else if (packNote.Contains(personal, StringComparison.Ordinal)) merged = packNote;
+            else merged = packNote + "；" + personal;
+            notes[key] = merged;
+            SaveNotes(notes);
+            foreach (var e in targets)
+            {
+                e.Annotation = "";
+                e.Raw = e.Kind == "mod" ? e.Name : "--" + e.Name;
+            }
+            WriteLoadOrder(entries);
+            return new { ok = true, name = key, note = merged, message = "已将整合包注释合并到我的备注" };
+        }
+    });
+
     private static string CleanDisplayName(string s)
     {
         s = Regex.Replace(s, @"\{#[^}]*\}", "");

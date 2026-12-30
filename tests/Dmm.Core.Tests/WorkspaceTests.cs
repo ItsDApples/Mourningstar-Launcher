@@ -245,4 +245,38 @@ public sealed class WorkspaceTests : IDisposable
         Assert.Contains("\"ok\": true", res);
         Assert.Contains("dry_run", res);
     }
+
+    [Fact]
+    public void MergePackNote_AppendsToPersonalNoteAndClearsLineAnnotation()
+    {
+        _ws.SetNote("Alpha", "我的备注");
+        var json = JsonDefaults.ToJson(_ws.MergePackNote("Alpha"));
+        Assert.Contains("\"ok\": true", json);
+        Assert.Contains("团队包注释；我的备注", json);
+        var alpha = _ws.ScanMods().Single(m => m.Name == "Alpha");
+        Assert.Equal("团队包注释；我的备注", alpha.Note);
+        Assert.Equal("", alpha.PackNote);
+        var raw = _ws.RawLoadOrder();
+        Assert.DoesNotContain("团队包注释", raw);
+        Assert.Contains("-- 独立注释", raw);
+        Assert.Contains("--A La Mode", raw);
+        Assert.Contains("Alpha", raw);
+        // 合并后再次保存顺序/启停不会丢失个人备注
+        _ws.SetLoadOrder(new List<string> { "Beta" });
+        Assert.Equal("团队包注释；我的备注", _ws.ScanMods().Single(m => m.Name == "Alpha").Note);
+        var again = JsonDefaults.ToJson(_ws.MergePackNote("Alpha"));
+        Assert.Contains("\"ok\": false", again);
+        Assert.Contains("没有整合包注释", again);
+    }
+
+    [Fact]
+    public void MergePackNote_DeduplicatesWhenNotesAlreadyContainPackNote()
+    {
+        _ws.SetNote("Alpha", "前缀 · 团队包注释");
+        var json = JsonDefaults.ToJson(_ws.MergePackNote("Alpha"));
+        Assert.Contains("\"ok\": true", json);
+        var alpha = _ws.ScanMods().Single(m => m.Name == "Alpha");
+        Assert.Equal("前缀 · 团队包注释", alpha.Note);
+        Assert.Equal("", alpha.PackNote);
+    }
 }

@@ -245,12 +245,13 @@
   function rowHtml(m, side, order) {
     const shown = m.displayName || m.name;
     const sub = m.displayName && m.displayName !== m.name ? m.name : '';
+    const noteText = [m.packNote, m.note].filter(Boolean).join(' · ');
     return `<div class="mod-row ${m.missing ? 'missing' : ''} ${state.selected === m.name ? 'selected' : ''}" draggable="true" data-name="${esc(m.name)}" data-side="${side}" title="${esc(shown)}">
       ${side === 'on' ? `<span class="ord">#${order}</span>` : '<span class="drag-dots">⋮⋮</span>'}
       <div class="mod-text">
         <span class="nm">${esc(shown)}</span>
         ${sub ? `<span class="sub">${esc(sub)}</span>` : (m.author && !m.packNote ? `<span class="sub">${esc(m.author)}${m.version ? ' · v' + esc(m.version) : ''}</span>` : '')}
-        ${m.packNote ? `<span class="pack-note">${esc(m.packNote)}</span>` : ''}
+        ${noteText ? `<span class="pack-note" title="${esc(noteText)}">${esc(noteText)}</span>` : ''}
       </div>
       ${depIssuesFor(m.name).some((i) => i.severity === 'error') ? '<span class="badge">依赖</span>' : depIssuesFor(m.name).length ? '<span class="badge warn">依赖</span>' : ''}
       ${m.missing ? '<span class="badge">缺文件</span>' : ''}
@@ -388,7 +389,7 @@
       ${m.packNote ? `<div class="kv"><span class="k">整合包注释</span><span class="v">${esc(m.packNote)}</span></div>` : ''}
       <div class="detail-sec">
         <label for="noteInput">我的备注（回车保存）</label>
-        <input id="noteInput" class="detail-note" type="text" maxlength="80" placeholder="点击写一条备注…" value="${esc(m.note || '')}">
+        <input id="noteInput" class="detail-note" type="text" maxlength="200" placeholder="点击写一条备注…" value="${esc(m.note || '')}">
       </div>
       <div class="detail-sec">
         <label>原始描述</label>
@@ -396,10 +397,21 @@
       </div>
       <div class="detail-actions">
         <button class="btn small" id="btnToggleDetail">${on ? '停用此模组' : '启用此模组'}</button>
+        ${m.packNote ? '<button class="btn small accent" id="btnMergeNotes" title="把整合包注释并入我的备注，并从加载清单行移除该注释">合并整合包注释到我的备注</button>' : ''}
         <button class="btn small" id="btnOpenModsFolder">打开 mods 目录</button>
       </div>`;
     $('btnToggleDetail').onclick = () => toggleLocal(m.name);
     $('btnOpenModsFolder').onclick = () => rpc('open_folder', { which: 'mods' }).catch(showErr);
+    if ($('btnMergeNotes')) {
+      $('btnMergeNotes').onclick = async () => {
+        try {
+          const r = await rpc('merge_pack_note', { name: m.name });
+          if (!r.ok) throw new Error(r.error || '合并失败');
+          toast(r.message || '已合并到我的备注', 'ok');
+          await refreshAll(false);
+        } catch (e) { showErr(e); }
+      };
+    }
     const noteInput = $('noteInput');
     noteInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') noteInput.blur(); });
     noteInput.addEventListener('change', async () => {

@@ -113,6 +113,7 @@ internal static class Program
         }),
         "toggle_mod" => new { ok = ws.ToggleModPersistent(Str(p, "name")) },
         "set_note" => new { ok = ws.SetNote(Str(p, "name"), Str(p, "note")) },
+        "merge_pack_note" => ws.MergePackNote(Str(p, "name")),
         "rebuild_order" => ws.RebuildLoadOrder(Bool(p, "addNew", false), Bool(p, "stripComments", true)),
         "check_deps" => ws.CheckDependencies(),
         "detect_game_dir" => new { ok = true, dir = ws.DetectGameDir() ?? "", candidates = ws.DiagnoseGameDirCandidates().Select(c => new { source = c.Label, path = c.Path, exists = c.Exists, valid = c.Valid }) },

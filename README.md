@@ -31,7 +31,7 @@
 
 - **模组三栏**：未启用 / 已启用 / 详情；搜索、双击启停、HTML5 拖拽排序与跨栏启用、保存/撤销、脏状态提示。
 - **清单无损**：解析并保留 `--` 停用行、行尾整合包注释、独立注释；支持名称含空格的 mod（按最长已安装目录名匹配）；保存、预设、导入导出按同一模型处理。
-- **元数据**：`.mod`（version/author/packages）、`info.json`（author/version/description/dependencies）、localization Lua 中文/英文显示名与描述、备注。
+- **元数据**：`.mod`（version/author/packages）、`info.json`（author/version/description/dependencies）、localization Lua 中文/英文显示名与描述、备注。列表把「整合包注释 + 我的备注」合并显示；详情页可一键把整合包注释并入我的备注（自动去重、从清单行移除该注释，启停/顺序/独立注释不变，写前照常备份），之后可在一个备注框里统一编辑。
 - **DMF 组件**：状态检测、一键安装 / 覆盖安装、自动备份被替换文件、启用 / 停用补丁（调用 `dtkit-patch.exe`）。
 - **启动与防呆**：直接启动 `Darktide.exe`（带原启动参数）、强制终止进程树、游戏运行中锁定写操作、模拟运行测试。
 - **预设**：保存当前启用顺序为预设、应用、删除。
