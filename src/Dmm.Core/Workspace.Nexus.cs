@@ -185,7 +185,7 @@ public sealed partial class Workspace
     {
         var client = NexusHandler != null ? new HttpClient(NexusHandler, disposeHandler: false) : new HttpClient();
         client.Timeout = timeout ?? TimeSpan.FromSeconds(35);
-        client.DefaultRequestHeaders.UserAgent.ParseAdd($"DarktideModManagerTauri/{Constants.Version}");
+        client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", $"DarktideModManagerTauri/{Constants.Version}");
         return client;
     }
 
@@ -208,7 +208,7 @@ public sealed partial class Workspace
             using var client = CreateNexusClient();
             using var req = new HttpRequestMessage(HttpMethod.Get, NexusApiBase + "/v1/users/validate.json");
             AddNexusHeaders(req, key);
-            using var resp = client.Send(req);
+            using var resp = client.SendAsync(req).GetAwaiter().GetResult();
             var body = resp.Content.ReadAsStringAsync().GetAwaiter().GetResult();
             if (!resp.IsSuccessStatusCode)
             {
@@ -240,7 +240,7 @@ public sealed partial class Workspace
             AddNexusHeaders(req, key);
             var payload = JsonSerializer.Serialize(new { query, variables });
             req.Content = new StringContent(payload, Encoding.UTF8, "application/json");
-            using var resp = client.Send(req);
+            using var resp = client.SendAsync(req).GetAwaiter().GetResult();
             var body = resp.Content.ReadAsStringAsync().GetAwaiter().GetResult();
             if (!resp.IsSuccessStatusCode)
             {
@@ -432,7 +432,7 @@ query ModDetail($modId: ID!, $gameId: ID!) {
             var linkUrl = $"{NexusApiBase}/v1/games/{NexusDomain}/mods/{modId}/files/{chosenId}/download_link.json";
             using var linkReq = new HttpRequestMessage(HttpMethod.Get, linkUrl);
             AddNexusHeaders(linkReq, key);
-            using var linkResp = client.Send(linkReq);
+            using var linkResp = client.SendAsync(linkReq).GetAwaiter().GetResult();
             var linkBody = linkResp.Content.ReadAsStringAsync().GetAwaiter().GetResult();
             if (!linkResp.IsSuccessStatusCode)
             {
@@ -464,7 +464,7 @@ query ModDetail($modId: ID!, $gameId: ID!) {
             var diskPath = Path.Combine(NexusDownloadsDir, diskName);
             var tmpPath = diskPath + ".part";
             using (var dlReq = new HttpRequestMessage(HttpMethod.Get, uri))
-            using (var dlResp = client.Send(dlReq, HttpCompletionOption.ResponseHeadersRead))
+            using (var dlResp = client.SendAsync(dlReq, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult())
             {
                 if (!dlResp.IsSuccessStatusCode)
                     return new { ok = false, error = $"下载 CDN 返回 HTTP {(int)dlResp.StatusCode}，请稍后重试或到网页手动下载", pageUrl = pageUrl + "?tab=files" };
