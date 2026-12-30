@@ -168,6 +168,7 @@ public sealed partial class Workspace
         var dir = GameDir;
         var valid = IsValidGameDir(dir);
         var running = IsGameRunning();
+        var proc = GetGameProcessInfo();
         return new
         {
             app = Constants.AppName,
@@ -180,6 +181,8 @@ public sealed partial class Workspace
             enabled = ReadLoadOrder().Count(e => e.IsEnabled),
             gameRunning = running,
             simulatedGameRunning = SimulatedGameRunning,
+            lastExitCode = proc.LastExitCode,
+            likelyCrash = proc.LikelyCrash,
             dmf = GetDmfState(),
             patch = GetPatchState(),
             dataDir = Paths.DataDir,

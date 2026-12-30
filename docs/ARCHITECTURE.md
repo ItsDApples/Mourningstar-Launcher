@@ -22,6 +22,9 @@ Tauri 2 原生后端是 Rust；本仓库按需求把 **Tauri 2 用作桌面壳**
 - `Workspace.Dmf.cs`：DMF 状态、payload 版本、安装/覆盖、备份被替换文件、dtkit-patch 调用。
 - `Workspace.Game.cs`：启动/终止/模拟运行、运行锁、日志读取。
 - `Workspace.Import.cs`：安全解压（防 Zip Slip）、单 mod / 整合包导入、导出、可恢复删除。
+- `Workspace.Dependencies.cs`：依赖/顺序规则与循环依赖图检测、预设差异预览。
+- `Workspace.Diagnostics.cs`：crashify / 原生崩溃块解析、MOD 错误排行、诊断 ZIP 导出。
+- `Workspace.Shader.cs`：着色器缓存状态检测与启动前校验/重建（失败不阻止启动）。
 
 ### 数据写入安全
 
@@ -59,3 +62,4 @@ ModName    整合包说明        启用 + 行尾注释
 - 7z/rar 依赖系统外部工具；zip/tar/tgz 由 .NET 内置支持。
 - 整合包导入目前保留包内清单中的 mod 行与存在项，不处理上游全部边缘兼容规则（详见 README 未移植列表）。
 - 未运行真实游戏实机的端到端验证；DMF 安装与启动链路应在真机环境再次验收。
+- 依赖检查以 `info.json.dependencies` 的 required/self_after/self_before 为准；`.mod` 中 `packages` 仅作为参考依赖展示，不参与缺依赖判定。

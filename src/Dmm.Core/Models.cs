@@ -38,6 +38,18 @@ public sealed class ModInfo
     public int? Order { get; set; }
     public bool Missing { get; set; }
     public List<string> Dependencies { get; set; } = new();
+    public List<string> RequiredDependencies { get; set; } = new();
+    public List<string> SelfAfter { get; set; } = new();
+    public List<string> SelfBefore { get; set; } = new();
+}
+
+public sealed class DependencyIssue
+{
+    public string Severity { get; set; } = "warn"; // error | warn
+    public string Kind { get; set; } = "";         // missing | inactive | order | cycle
+    public string Mod { get; set; } = "";
+    public string Dependency { get; set; } = "";
+    public string Message { get; set; } = "";
 }
 
 public sealed class LoadOrderEntry

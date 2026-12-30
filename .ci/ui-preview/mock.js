@@ -62,6 +62,23 @@
     if (method === 'get_mods') return { mods: JSON.parse(JSON.stringify(mods)) };
     if (method === 'get_profiles') return { profiles };
     if (method === 'get_backups') return { backups };
+    if (method === 'check_deps') return { ok: true, errors: 0, warnings: 0, total: 0, checkedMods: 8, issues: [] };
+    if (method === 'analyze_logs') return {
+      found: true, distro: 'Steam', total: logLines.length, errors: 2, warnings: 2, engineSwallowed: 0,
+      modErrors: [{ mod: 'Scoreboard', count: 2, lastLine: 'error: [MOD][Scoreboard] hook failed' }],
+      crashBlocks: [],
+    };
+    if (method === 'shader_status') return {
+      ready: true, distro: 'Steam',
+      builder: { path: 'D:\\SteamLibrary\\steamapps\\common\\Warhammer 40,000 Darkside\\shader_cache\\darktide_shader_cache_builder.exe', exists: true, size: 1843200, mtime: 1798000000 },
+      input: { path: 'D:\\SteamLibrary\\steamapps\\common\\Warhammer 40,000 Darkside\\shader_cache\\bundled_shader_cache.hans', exists: true, size: 9321456, mtime: 1798000000 },
+      output: { path: 'C:\\Users\\Player\\AppData\\Roaming\\Fatshark\\Darktide\\shader_cache.hans', exists: true, size: 34083112, mtime: 1798500000 },
+    };
+    if (method === 'profile_preview') return {
+      ok: true, profile: params.name || '夜战 · 战术界面', currentCount: 8, targetCount: 4, hasChanges: true,
+      added: ['Crosshair HUD'], removed: ['Scoreboard', 'Hub Hotkeys', 'Spidey Sense', 'Tertium Explorer', 'Buff HUD Improvements'],
+      kept: ['NumericUI', 'Enhanced Weapon Info', 'Healthbars'], reordered: true, moved: ['Healthbars', 'NumericUI', 'Enhanced Weapon Info'], missingOnDisk: [],
+    };
     if (method === 'read_logs') return {
       found: true, distro: 'Steam', path: 'C:\\Users\\Player\\AppData\\Roaming\\Fatshark\\Darktide\\console_logs\\console-2026-12-29-21.04.55.log',
       lines: logLines.map((text, i) => ({ n: i + 1, level: /error/i.test(text) ? 'error' : /warning/i.test(text) ? 'warn' : 'info', text })),

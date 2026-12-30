@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text;
+using System.Text.Json;
 using Dmm.Core;
 using Xunit;
 
@@ -165,5 +166,83 @@ public sealed class WorkspaceTests : IDisposable
         using var zip = ZipFile.OpenRead(file);
         Assert.Contains(zip.Entries, e => e.FullName.Contains("Alpha/Alpha.mod"));
         Assert.Contains(zip.Entries, e => e.FullName == "mod_load_order.txt");
+    }
+
+    private void WriteTestMod(string name, string infoJson)
+    {
+        var dir = Path.Combine(_game, "mods", name);
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, name + ".mod"), "return { version = \"1.0\", packages = {} }");
+        File.WriteAllText(Path.Combine(dir, "info.json"), infoJson);
+    }
+
+    [Fact]
+    public void CheckDependencies_ReportsMissingInactiveOrderAndCycle()
+    {
+        WriteTestMod("NeedMissing", "{\"dependencies\":{\"required\":[\"NotInstalled\"]}}");
+        WriteTestMod("NeedInactive", "{\"dependencies\":{\"required\":[\"Beta\"]}}");
+        WriteTestMod("BeforeAlpha", "{\"dependencies\":{\"self_after\":[\"Alpha\"]}}");
+        WriteTestMod("CycleA", "{\"dependencies\":{\"self_after\":[\"CycleB\"]}}");
+        WriteTestMod("CycleB", "{\"dependencies\":{\"self_after\":[\"CycleA\"]}}");
+        _ws.SetLoadOrder(new List<string> { "NeedMissing", "NeedInactive", "BeforeAlpha", "Alpha", "CycleA", "CycleB" });
+        var json = JsonDefaults.ToJson(_ws.CheckDependencies());
+        Assert.Contains("\"ok\": false", json);
+        Assert.Contains("missing", json);
+        Assert.Contains("NotInstalled", json);
+        Assert.Contains("inactive", json);
+        Assert.Contains("order", json);
+        Assert.Contains("cycle", json);
+        Assert.Contains("循环依赖", json);
+        using var doc = JsonDocument.Parse(json);
+        Assert.True(doc.RootElement.GetProperty("errors").GetInt32() >= 2);
+        Assert.True(doc.RootElement.GetProperty("warnings").GetInt32() >= 2);
+    }
+
+    [Fact]
+    public void PreviewProfile_ComputesEnableDisableAndReorderDiff()
+    {
+        _ws.SetLoadOrder(new List<string> { "Alpha", "Beta" });
+        _ws.SaveProfile("目标预设");
+        _ws.SetLoadOrder(new List<string> { "Beta" });
+        var json = JsonDefaults.ToJson(_ws.PreviewProfile("目标预设"));
+        Assert.Contains("\"ok\": true", json);
+        Assert.Contains("\"hasChanges\": true", json);
+        Assert.Contains("Alpha", json);
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+        Assert.Equal("目标预设", root.GetProperty("profile").GetString());
+        Assert.Equal(new[] { "Alpha" }, root.GetProperty("added").EnumerateArray().Select(x => x.GetString()).ToArray());
+        Assert.Empty(root.GetProperty("removed").EnumerateArray());
+        Assert.Equal(2, root.GetProperty("targetCount").GetInt32());
+    }
+
+    [Fact]
+    public void ExportDiagnostics_CreatesZipWithReports()
+    {
+        var res = _ws.ExportDiagnostics();
+        var json = JsonDefaults.ToJson(res);
+        Assert.Contains("\"ok\": true", json);
+        var file = Directory.EnumerateFiles(_ws.Paths.ExportsDir, "DMM_diagnostics_*.zip").Single();
+        using var zip = ZipFile.OpenRead(file);
+        Assert.Contains(zip.Entries, e => e.FullName == "status.json");
+        Assert.Contains(zip.Entries, e => e.FullName == "mods.json");
+        Assert.Contains(zip.Entries, e => e.FullName == "diagnostics.json");
+        Assert.Contains(zip.Entries, e => e.FullName == "system.txt");
+    }
+
+    [Fact]
+    public void ShaderStatus_DetectsBuilderAndSupportsDryRun()
+    {
+        var shaderDir = Path.Combine(_game, "shader_cache");
+        Directory.CreateDirectory(shaderDir);
+        var status0 = JsonDefaults.ToJson(_ws.GetShaderStatus());
+        Assert.Contains("\"ready\": false", status0);
+        File.WriteAllText(Path.Combine(shaderDir, "darktide_shader_cache_builder.exe"), "placeholder");
+        File.WriteAllText(Path.Combine(shaderDir, "bundled_shader_cache.hans"), "placeholder");
+        var status1 = JsonDefaults.ToJson(_ws.GetShaderStatus());
+        Assert.Contains("\"ready\": true", status1);
+        var res = JsonDefaults.ToJson(_ws.BuildShaderCache(dryRun: true));
+        Assert.Contains("\"ok\": true", res);
+        Assert.Contains("dry_run", res);
     }
 }

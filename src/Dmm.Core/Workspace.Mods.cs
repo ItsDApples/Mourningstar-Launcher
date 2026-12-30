@@ -372,6 +372,8 @@ public sealed partial class Workspace
                 var author = "";
                 var infoDesc = "";
                 var required = new List<string>();
+                var selfAfter = new List<string>();
+                var selfBefore = new List<string>();
                 try
                 {
                     var infoPath = Path.Combine(d, "info.json");
@@ -387,7 +389,13 @@ public sealed partial class Workspace
                             foreach (var key in new[] { "required", "self_after", "self_before" })
                                 if (dep.TryGetProperty(key, out var arr) && arr.ValueKind == JsonValueKind.Array)
                                     foreach (var item in arr.EnumerateArray())
-                                        if (item.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(item.GetString())) required.Add(item.GetString()!.Trim().ToLowerInvariant());
+                                        if (item.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(item.GetString()))
+                                        {
+                                            var val = item.GetString()!.Trim();
+                                            if (key == "required") required.Add(val);
+                                            else if (key == "self_after") selfAfter.Add(val);
+                                            else selfBefore.Add(val);
+                                        }
                         }
                     }
                 }
@@ -407,7 +415,7 @@ public sealed partial class Workspace
                     PackNote = annotations.TryGetValue(name, out var pn) ? pn : "",
                     Description = locDesc.Length > 0 ? locDesc : infoDesc,
                     Enabled = enabledSet.Contains(name), Order = orderIdx >= 0 ? orderIdx + 1 : null,
-                    Missing = false, Dependencies = deps,
+                    Missing = false, Dependencies = deps, RequiredDependencies = required, SelfAfter = selfAfter, SelfBefore = selfBefore,
                 });
             }
         }

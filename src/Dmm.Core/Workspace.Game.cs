@@ -71,7 +71,11 @@ public sealed partial class Workspace
         }
         try
         {
-            RunPatchInternal("--patch");
+            // 用户主动停用（自动装载插件为 .off）时不强行补丁；否则启动前确保数据库已打补丁
+            var off = Path.Combine(dir, "binaries", "plugins", "_dt_mod_autopatch.dll.off");
+            if (!File.Exists(off)) RunPatchInternal("--patch");
+            // 复刻官方启动器：校验/重建着色器缓存；任何失败都不阻止启动
+            var shaderInfo = PrepareShaderForLaunch();
             var psi = new ProcessStartInfo(exe)
             {
                 WorkingDirectory = Path.GetDirectoryName(exe)!, UseShellExecute = false, CreateNoWindow = true,
@@ -81,7 +85,7 @@ public sealed partial class Workspace
             psi.Environment["SteamGameId"] = Constants.AppId;
             _launchedGame = Process.Start(psi);
             _lastExitCode = null; _likelyCrash = false;
-            return new { ok = true, message = "游戏启动中，请稍候…", pid = _launchedGame?.Id };
+            return new { ok = true, message = "游戏启动中，请稍候…", pid = _launchedGame?.Id, shader = shaderInfo };
         }
         catch (Exception ex) { return new { ok = false, error = "启动失败: " + ex.Message }; }
     }

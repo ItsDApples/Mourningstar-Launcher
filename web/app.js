@@ -57,6 +57,9 @@
     logQuery: '',
     busy: false,
     quoteIdx: 0,
+    deps: null,
+    analysis: null,
+    shader: null,
   };
 
   let dragName = null;
@@ -129,9 +132,13 @@
   async function refreshAll(showToast = false) {
     try {
       state.busy = true;
-      const [status, payload] = await Promise.all([rpc('status'), rpc('get_mods')]);
+      const [status, payload, deps] = await Promise.all([
+        rpc('status'), rpc('get_mods'),
+        rpc('check_deps').catch(() => ({ ok: true, errors: 0, warnings: 0, total: 0, issues: [] })),
+      ]);
       state.status = status;
       state.mods = payload.mods || [];
+      state.deps = deps;
       state.enabledOrder = state.mods.filter((m) => m.enabled).sort((a, b) => (a.order || 0) - (b.order || 0)).map((m) => m.name);
       state.savedOrder = [...state.enabledOrder];
       if (state.selected && !state.mods.some((m) => m.name === state.selected)) state.selected = null;
@@ -139,6 +146,7 @@
       renderStatus();
       renderMods();
       renderDetail();
+      renderDepsBar();
       if (state.view === 'settings') renderSettings();
       if (showToast) toast('已刷新', 'ok');
     } catch (e) {
@@ -164,6 +172,7 @@
     let cls = 'ok', txt = '已连接';
     if (!s.gameDirValid) { cls = 'err'; txt = '未找到游戏目录'; }
     else if (s.gameRunning) { cls = 'warn'; txt = s.simulatedGameRunning ? '模拟运行中' : '游戏运行中'; }
+    else if (s.likelyCrash) { cls = 'err'; txt = `上次启动疑似崩溃 · 退出码 0x${(Number(s.lastExitCode) >>> 0).toString(16).toUpperCase()}`; }
     else { const parts = String(s.gameDir).split(/[\\/]/).filter(Boolean); txt = '已连接 · ' + (parts[parts.length - 1] || s.gameDir); }
     pill.className = 'status-pill ' + cls;
     pill.querySelector('span').textContent = txt;
@@ -177,6 +186,7 @@
     $('dataDirText').textContent = s.dataDir || '—';
     $('dataDirText').title = s.dataDir || '';
     renderDmfBanner();
+    renderDepsBar();
     renderDmfSettingsOnly();
     updateDirtyUi();
   }
@@ -200,6 +210,25 @@
     }
   }
 
+  function depIssuesFor(name) {
+    return ((state.deps && state.deps.issues) || []).filter((i) => i.mod === name);
+  }
+  function showDepsModal() {
+    const d = state.deps;
+    if (!d || !d.total) { modal({ title: '依赖与顺序检查', text: '全部启用的模组都通过了依赖与加载顺序检查。', okText: '知道了', cancelText: '关闭' }); return; }
+    const lines = [`检查了 ${d.checkedMods || 0} 个已启用模组：${d.errors || 0} 个错误 · ${d.warnings || 0} 个警告`, ''];
+    for (const i of d.issues || []) lines.push(`${i.severity === 'error' ? '✖' : '▲'} ${i.message}`);
+    modal({ title: '依赖与加载顺序检查', text: lines.join('\n'), okText: '知道了', cancelText: '关闭' });
+  }
+  function renderDepsBar() {
+    const el = $('depsBar'); if (!el) return;
+    const d = state.deps;
+    if (!d || !d.total || !state.status || !state.status.gameDirValid) { el.className = 'deps-bar hidden'; el.innerHTML = ''; return; }
+    el.className = 'deps-bar ' + (d.errors > 0 ? 'err' : '');
+    el.innerHTML = `<span class="b-text">${d.errors > 0 ? `✖ 依赖检查发现 ${d.errors} 个错误` : '▲ 依赖检查提示'} · ${d.warnings || 0} 个警告${isDirty() ? '（基于已保存状态，保存后重新检查）' : ''}</span><button class="btn" id="btnShowDeps">查看详情</button>`;
+    $('btnShowDeps').onclick = showDepsModal;
+  }
+
   /* ---------------- 模组列表 ---------------- */
   function modByName(name) { return state.mods.find((m) => m.name === name); }
 
@@ -213,6 +242,7 @@
         ${sub ? `<span class="sub">${esc(sub)}</span>` : (m.author && !m.packNote ? `<span class="sub">${esc(m.author)}${m.version ? ' · v' + esc(m.version) : ''}</span>` : '')}
         ${m.packNote ? `<span class="pack-note">${esc(m.packNote)}</span>` : ''}
       </div>
+      ${depIssuesFor(m.name).some((i) => i.severity === 'error') ? '<span class="badge">依赖</span>' : depIssuesFor(m.name).length ? '<span class="badge warn">依赖</span>' : ''}
       ${m.missing ? '<span class="badge">缺文件</span>' : ''}
     </div>`;
   }
@@ -233,6 +263,7 @@
       : `<div class="empty"><strong>${kw ? '没有匹配的未启用模组' : '全部启用了'}</strong>${kw ? '换个关键词试试' : '这里空空如也'}</div>`;
     bindRows();
     updateDirtyUi();
+    renderDepsBar();
   }
 
   function clearDropMarks() {
@@ -328,6 +359,7 @@
     const on = state.enabledOrder.includes(m.name);
     const idx = state.enabledOrder.indexOf(m.name);
     const deps = (m.dependencies || []).filter(Boolean);
+    const depIssues = depIssuesFor(m.name);
     pane.innerHTML = `
       <div class="detail-head">
         <h3>${esc(m.displayName || m.name)}</h3>
@@ -336,6 +368,7 @@
           <span class="tag ${on ? 'on' : 'off'}">${on ? '已启用 · 加载 #' + (idx + 1) : '未启用'}</span>
           ${m.missing ? '<span class="tag err">文件夹缺失</span>' : ''}
           ${m.note ? `<span class="tag">备注：${esc(m.note)}</span>` : ''}
+          ${depIssues.map((i) => `<span class="tag ${i.severity === 'error' ? 'err' : ''}" title="${esc(i.message)}">${esc(i.kind === 'missing' ? '缺依赖' : i.kind === 'inactive' ? '依赖未启用' : i.kind === 'cycle' ? '循环依赖' : '加载顺序')}</span>`).join('')}
         </div>
       </div>
       <div class="kv"><span class="k">版本</span><span class="v">${m.version ? 'v' + esc(m.version) : '未标注'}</span></div>
@@ -405,10 +438,22 @@
     host.querySelectorAll('[data-apply]').forEach((b) => {
       b.onclick = async () => {
         const p = state.profiles.find((x) => x.name === b.dataset.apply);
-        const ok = await modal({ title: '应用预设', text: `启用并排序为「${p.name}」的 ${p.count} 个模组？\n当前未保存的改动会被覆盖；写前自动备份。`, okText: '应用' });
-        if (!ok) return;
-        try { const r = await rpc('apply_profile', { name: p.name }); if (!r.ok) throw new Error(r.error || '应用失败'); toast(`已应用预设：${p.name}`, 'ok'); await refreshAll(false); switchView('mods'); }
-        catch (e) { showErr(e); }
+        try {
+          const pv = await rpc('profile_preview', { name: p.name });
+          if (!pv.ok) throw new Error(pv.error || '无法读取预设差异');
+          if (!pv.hasChanges) { toast('当前状态已与预设完全一致，无需应用', 'ok'); return; }
+          const lines = [`当前启用 ${pv.currentCount} 个 → 预设「${pv.profile}」启用 ${pv.targetCount} 个`];
+          if (pv.added.length) lines.push(`＋ 将启用（${pv.added.length}）：${pv.added.join('、')}`);
+          if (pv.removed.length) lines.push(`－ 将停用（${pv.removed.length}）：${pv.removed.join('、')}`);
+          if (pv.reordered) lines.push(`↕ 加载顺序将调整（涉及 ${pv.kept.length} 个保留模组）`);
+          if (pv.missingOnDisk && pv.missingOnDisk.length) lines.push(`⚠ 磁盘上不存在、但预设引用的目录：${pv.missingOnDisk.join('、')}`);
+          lines.push('', '当前未保存的改动会被覆盖；写入前自动备份原清单。');
+          const ok = await modal({ title: '应用预设 · 差异预览', text: lines.join('\n'), okText: '应用预设' });
+          if (!ok) return;
+          const r = await rpc('apply_profile', { name: p.name });
+          if (!r.ok) throw new Error(r.error || '应用失败');
+          toast(`已应用预设：${p.name}`, 'ok'); await refreshAll(false); switchView('mods');
+        } catch (e) { showErr(e); }
       };
     });
     host.querySelectorAll('[data-del]').forEach((b) => {
@@ -467,8 +512,12 @@
   async function loadLogs() {
     try {
       $('logView').innerHTML = '<div class="blank-state">正在读取日志…</div>';
-      state.logs = await rpc('read_logs', { tail: 500 });
-      renderLogs();
+      const [logs, analysis] = await Promise.all([
+        rpc('read_logs', { tail: 500 }),
+        rpc('analyze_logs', { maxBlocks: 12 }).catch(() => null),
+      ]);
+      state.logs = logs; state.analysis = analysis;
+      renderLogs(); renderAnalysis();
     } catch (e) { showErr(e); $('logView').innerHTML = '<div class="blank-state">读取失败</div>'; }
   }
   function renderLogs() {
@@ -488,6 +537,21 @@
       ? lines.map((l) => `<div class="log-line ${esc(l.level)}"><span class="ln">${l.n}</span><span>${esc(l.text)}</span></div>`).join('')
       : '<div class="blank-state">没有匹配当前筛选条件的日志行</div>';
   }
+  function renderAnalysis() {
+    const host = $('logAnalysis'); const a = state.analysis;
+    if (!host) return;
+    if (!a || !a.found) { host.className = 'analysis-strip hidden'; host.innerHTML = ''; return; }
+    host.className = 'analysis-strip';
+    const chips = [];
+    chips.push(`<span class="analysis-chip ${a.errors ? 'err' : ''}">错误日志 ${a.errors}</span>`);
+    chips.push(`<span class="analysis-chip ${a.warnings ? 'warn' : ''}">警告 ${a.warnings}</span>`);
+    const topMods = (a.modErrors || []).slice(0, 3);
+    if (topMods.length) chips.push(`<span class="analysis-chip err">MOD 错误排行：${topMods.map((m) => `${esc(m.mod)} ×${m.count}`).join(' · ')}</span>`);
+    else chips.push('<span class="analysis-chip">未发现指向具体 MOD 的报错</span>');
+    if ((a.crashBlocks || []).length) chips.push(`<span class="analysis-chip err" title="${esc((a.crashBlocks[0].text || '').slice(0, 600))}">异常 / 崩溃块 ${a.crashBlocks.length}</span>`);
+    if (a.engineSwallowed) chips.push(`<span class="analysis-chip warn" title="疑似被 mod 主动吞掉的引擎错误行">疑似被吞错误 ${a.engineSwallowed}</span>`);
+    host.innerHTML = chips.join('');
+  }
 
   /* ---------------- 设置 / DMF ---------------- */
   function renderSettings() {
@@ -495,7 +559,33 @@
     const input = $('gameDirInput');
     if (document.activeElement !== input) input.value = s.gameDir || '';
     renderDmfSettingsOnly();
+    loadShaderStatus();
     $('simState').textContent = s.simulatedGameRunning ? '当前：模拟运行中' : '';
+  }
+  async function loadShaderStatus() {
+    try { state.shader = await rpc('shader_status'); renderShaderState(); } catch { /* 忽略 */ }
+  }
+  function renderShaderState() {
+    const host = $('shaderState'); const st = state.shader; if (!host || !st) return;
+    const okTag = (b) => b && b.exists ? '<span class="ok-text">✓ 可用</span>' : '<span class="warn-text">— 未找到</span>';
+    host.innerHTML = `
+      <div><span class="k">启动前校验</span><span class="v">${st.ready ? '<span class="ok-text">✓ 就绪，启动游戏时自动执行</span>' : '<span class="warn-text">游戏未提供构建器，启动时会跳过</span>'}</span></div>
+      <div><span class="k">缓存构建器</span><span class="v">${okTag(st.builder)} <span class="muted small">${st.builder && st.builder.exists ? fmtBytes(st.builder.size) : ''}</span></span></div>
+      <div><span class="k">内置输入缓存</span><span class="v">${okTag(st.input)} <span class="muted small">${st.input && st.input.exists ? fmtBytes(st.input.size) : ''}</span></span></div>
+      <div><span class="k">当前输出缓存</span><span class="v">${st.output && st.output.exists ? `<span class="ok-text">✓ ${esc(fmtBytes(st.output.size))}</span>` : '<span class="muted">尚未生成（首次启动时创建）</span>'}</span></div>`;
+  }
+  async function buildShaderCache() {
+    const btn = $('btnShaderBuild');
+    btn.disabled = true; const old = btn.textContent; btn.textContent = '正在校验 / 重建…';
+    try {
+      const r = await rpc('shader_build', { timeoutSeconds: 180 });
+      if (r.ok) {
+        const kind = r.kind === 'valid' ? '缓存有效' : '缓存已重建';
+        toast(`${kind} · ${r.seconds}s${r.adapter ? ' · ' + r.adapter : ''}`, 'ok');
+      } else toast('着色器缓存：' + (r.error || r.kind || '失败'), 'err');
+      await loadShaderStatus();
+    } catch (e) { showErr(e); }
+    finally { btn.disabled = false; btn.textContent = old; }
   }
   function renderDmfSettingsOnly() {
     const s = state.status; if (!s) return;
@@ -605,6 +695,15 @@
     $('btnSave').onclick = saveOrder;
     $('btnDiscard').onclick = () => { state.enabledOrder = [...state.savedOrder]; renderMods(); renderDetail(); toast('已撤销未保存的更改'); };
     $('btnRefresh').onclick = () => refreshAll(true);
+    $('btnDepsCheck').onclick = async () => {
+      try {
+        state.deps = await rpc('check_deps');
+        renderDepsBar(); renderMods(); renderDetail();
+        const d = state.deps;
+        if (!d.total) toast('依赖与加载顺序检查通过', 'ok');
+        else showDepsModal();
+      } catch (e) { showErr(e); }
+    };
     $('btnRebuild').onclick = async () => {
       const ok = await modal({ title: '重建加载清单', text: '按磁盘现状重建 mod_load_order.txt：\n· 保留仍然存在的模组的启停状态与整合包注释\n· 移除已不存在的幽灵条目与独立说明/空行\n· 不自动启用磁盘上新出现的 mod\n\n原清单会自动备份。继续？', okText: '重建' });
       if (!ok) return;
@@ -646,6 +745,12 @@
     }));
     $('logSearch').addEventListener('input', (e) => { state.logQuery = e.target.value; renderLogs(); });
     $('btnLogsRefresh').onclick = loadLogs;
+    $('btnExportDiag').onclick = async () => {
+      const btn = $('btnExportDiag'); btn.disabled = true;
+      try { const r = await rpc('export_diagnostics'); if (!r.ok) throw new Error(r.error || '导出失败'); toast(r.message || '诊断包已导出', 'ok'); }
+      catch (e) { showErr(e); }
+      finally { btn.disabled = false; }
+    };
 
     $('btnDetectDir').onclick = detectGameDir;
     $('btnPickDir').onclick = chooseGameDir;
@@ -659,6 +764,7 @@
     $('btnDisableDmf').onclick = () => patchToggle(false);
     $('btnSimOn').onclick = async () => { try { const r = await rpc('simulate_game', { running: true }); toast(r.ok ? '已开启模拟游戏运行' : (r.error || '失败'), r.ok ? 'ok' : 'err'); await refreshStatusOnly(); } catch (e) { showErr(e); } };
     $('btnSimOff').onclick = async () => { try { const r = await rpc('simulate_game', { running: false }); toast(r.ok ? '已停止模拟' : (r.error || '失败'), r.ok ? 'ok' : 'err'); await refreshStatusOnly(); } catch (e) { showErr(e); } };
+    $('btnShaderBuild').onclick = buildShaderCache;
     $('btnOpenData').onclick = () => rpc('open_folder', { which: 'data' }).catch(showErr);
     $('btnOpenBackups').onclick = () => rpc('open_folder', { which: 'backups' }).catch(showErr);
     $('btnOpenExports').onclick = () => rpc('open_folder', { which: 'exports' }).catch(showErr);

@@ -66,6 +66,7 @@
         <!-- ============ 模组 ============ -->
         <section class="view active" id="view-mods">
           <div id="dmfBanner" class="dmf-banner hidden"></div>
+          <div id="depsBar" class="deps-bar hidden"></div>
           <div class="toolbar">
             <div class="search-box">
               <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
@@ -87,6 +88,7 @@
                 </div>
               </div>
               <button id="btnRefresh" class="btn">刷新</button>
+              <button id="btnDepsCheck" class="btn" title="检查缺依赖、未启用依赖、加载顺序与循环依赖">依赖检查</button>
               <button id="btnRebuild" class="btn" title="按磁盘现状重建加载清单，写前自动备份">重建清单</button>
               <span class="toolbar-sep"></span>
               <button id="btnDiscard" class="btn" disabled>撤销</button>
@@ -160,9 +162,11 @@
               <input id="logSearch" type="text" placeholder="过滤日志关键词…" autocomplete="off">
             </div>
             <button id="btnLogsRefresh" class="btn">刷新</button>
+            <button id="btnExportDiag" class="btn accent" title="导出状态、模组清单、最新日志与分析结果">导出诊断包</button>
           </div>
           <div class="log-card">
             <div class="log-head"><span id="logStats">—</span><span class="log-legend"><i class="lg err"></i>错误<i class="lg warn"></i>警告<i class="lg ok"></i>通常</span></div>
+            <div id="logAnalysis" class="analysis-strip hidden"></div>
             <div id="logView" class="log-view"></div>
           </div>
         </section>
@@ -190,6 +194,15 @@
                 <button id="btnDisableDmf" class="btn danger-ghost">停用 mod 系统</button>
               </div>
               <p class="muted small">停用会还原数据库并关闭自动装载；组件文件保留，随时可重新启用。安装/覆盖前自动备份被替换文件。</p>
+            </div>
+
+            <div class="panel">
+              <h3>着色器缓存</h3>
+              <div id="shaderState" class="kv-list"></div>
+              <div class="btn-row">
+                <button id="btnShaderBuild" class="btn accent">校验 / 重建缓存</button>
+                <span class="muted small">启动游戏前会自动执行；失败不会阻止启动。</span>
+              </div>
             </div>
 
             <div class="panel">
