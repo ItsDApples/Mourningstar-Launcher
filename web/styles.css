@@ -361,6 +361,18 @@ input[type="checkbox"] { accent-color: var(--accent-strong); width: 15px; height
 .candidate .ok { color: var(--ok-ink); font-weight: 700; }
 .ok-text { color: var(--ok-ink); font-weight: 600; } .warn-text { color: var(--warn-ink); font-weight: 600; } .err-text { color: var(--danger-ink); font-weight: 600; }
 .appearance-panel { grid-column: 1 / -1; }
+.developer-toggle-panel { grid-column: 1 / -1; padding: 16px 20px; }
+.switch-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.switch-row h3 { margin: 0 0 3px; }
+.switch { position: relative; width: 46px; height: 28px; flex-shrink: 0; display: inline-block; cursor: pointer; }
+.switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+.switch-slider { position: absolute; inset: 0; border-radius: 999px; background: #d6deea; box-shadow: inset 0 1px 3px rgba(35, 52, 89, .16); transition: background-color .22s var(--ease-out), box-shadow .22s ease; }
+.switch-slider::before { content: ""; position: absolute; width: 22px; height: 22px; left: 3px; top: 3px; border-radius: 50%; background: linear-gradient(160deg, #fff, #f3f6fb); box-shadow: 0 3px 8px rgba(35, 52, 89, .22), inset 0 1px 0 #fff; transition: transform .26s var(--ease-spring); }
+.switch input:checked + .switch-slider { background: linear-gradient(135deg, var(--accent), var(--accent-strong)); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .10), 0 4px 12px -6px var(--accent-glow); }
+.switch input:checked + .switch-slider::before { transform: translateX(18px); }
+.switch input:focus-visible + .switch-slider { outline: 2px solid var(--accent-strong); outline-offset: 2px; }
+.developer-options { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 15px; }
+.dev-panel { box-shadow: var(--shadow-soft); background: linear-gradient(160deg, rgba(255,255,255,.96), rgba(244,247,252,.88)); }
 .theme-swatches { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
 .theme-swatch { display: flex; align-items: center; gap: 9px; padding: 9px 10px; border: 0; border-radius: 16px; background: rgba(244, 247, 252, .82); color: var(--ink-2); box-shadow: inset 0 0 0 1px rgba(17,24,39,.045); text-align: left; transition: transform .2s var(--ease-spring), background-color .2s ease, box-shadow .22s ease; }
 .theme-swatch:hover { background: #fff; box-shadow: 0 0 0 1px rgba(var(--accent-rgb), .14), 0 10px 22px -16px rgba(35,52,89,.35); }

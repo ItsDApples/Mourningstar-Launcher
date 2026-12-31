@@ -61,6 +61,8 @@ def main():
             countOff: document.getElementById('countOff').textContent,
             selected: !!document.querySelector('.mod-row.selected'),
             detailTitle: (document.querySelector('.detail-head h3') || {}).textContent || '',
+            noteLabel: (document.querySelector('label[for="noteInput"]') || {}).textContent || '',
+            toolbarHasDevButtons: !!document.querySelector('.toolbar #btnDepsCheck, .toolbar #btnRebuild'),
             stats: document.getElementById('stats').textContent,
             calls: window.__PREVIEW_CALLS__.slice()
         })""")})
@@ -106,6 +108,12 @@ def main():
         page.wait_for_timeout(450)
         page.screenshot(path=str(out / "13-import-custom-1180x790.png"))
         results.append({"shot": "13-import-custom-1180x790.png", "state": page.evaluate("() => ({ dialog: !!document.querySelector('.import-modal'), groups: document.querySelectorAll('.import-group').length, options: document.querySelectorAll('.import-opt').length, active: Array.from(document.querySelectorAll('.import-opt.active')).map(b => b.dataset.group + ':' + b.dataset.value) })")})
+        # Developer mode reveals dependency check, rebuild-order and test/simulate tiles in Settings
+        page.keyboard.press("Escape"); page.wait_for_timeout(200)
+        page.locator('.nav-btn[data-view="settings"]').click(); page.wait_for_timeout(450)
+        page.locator('.developer-toggle-panel .switch').click(); page.wait_for_timeout(500)
+        page.screenshot(path=str(out / "14-developer-mode-1180x790.png"))
+        results.append({"shot": "14-developer-mode-1180x790.png", "state": page.evaluate("() => ({ enabled: document.getElementById('devModeToggle').checked, optionsVisible: !document.getElementById('developerOptions').classList.contains('hidden'), tiles: document.querySelectorAll('#developerOptions .dev-panel').length, hasDeps: !!document.querySelector('#developerOptions #btnDepsCheck'), hasRebuild: !!document.querySelector('#developerOptions #btnRebuild'), hasSim: !!document.querySelector('#developerOptions #btnSimOn') })")})
         browser.close()
     (out / "preview-report.json").write_text(json.dumps({"results": results, "errors": errors}, ensure_ascii=False, indent=2), encoding="utf-8")
     server.shutdown()
@@ -116,7 +124,7 @@ def main():
         st = r.get("state", {})
         if st.get("countOn") not in (None, "8"):
             bad.append(r); continue
-        if shot.startswith("01-") and st.get("detailTitle") != "增强武器信息": bad.append(r)
+        if shot.startswith("01-") and (st.get("detailTitle") != "增强武器信息" or st.get("noteLabel") != "备注" or st.get("toolbarHasDevButtons")): bad.append(r)
         elif shot.startswith("06-") and (st.get("cards") != 6 or st.get("tracked") != 2): bad.append(r)
         elif shot.startswith("07-") and (not st.get("modal") or st.get("files") != 3): bad.append(r)
         elif shot.startswith("08-") and (st.get("theme") != "rage" or st.get("active") != 1 or st.get("stored") != "rage"): bad.append(r)
@@ -125,6 +133,7 @@ def main():
         elif shot.startswith("11-") and (not st.get("visible") or st.get("count") != 3 or st.get("labels") != ["启用此模组", "收入管理器库", "打开 mod 目录"]): bad.append(r)
         elif shot.startswith("12-") and (not st.get("loginVisible") or not st.get("mainHidden") or st.get("startButton") != "打开 Nexus 登录窗口" or st.get("hasApiKeyInput")): bad.append(r)
         elif shot.startswith("13-") and (not st.get("dialog") or st.get("groups") != 2 or st.get("options") != 6 or st.get("active") != ["list:merge", "folder:merge"]): bad.append(r)
+        elif shot.startswith("14-") and (not st.get("enabled") or not st.get("optionsVisible") or st.get("tiles") != 3 or not st.get("hasDeps") or not st.get("hasRebuild") or not st.get("hasSim")): bad.append(r)
     if bad or errors:
         print("BAD", json.dumps(bad, ensure_ascii=False)); return 1
     print("OK", len(results), "screenshots")

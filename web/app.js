@@ -44,6 +44,7 @@
   ];
   const UI_THEMES = ['abyss', 'pleasure', 'plague', 'rage', 'mystic', 'emperor'];
   const UI_THEME_KEY = 'dmm_ui_theme_v2';
+  const DEV_MODE_KEY = 'dmm_dev_mode_v1';
   function applyUiTheme(name, animate = true) {
     if (!UI_THEMES.includes(name)) name = 'mystic';
     document.documentElement.dataset.theme = name;
@@ -67,10 +68,19 @@
       });
     });
   }
+  function applyDeveloperMode(on, notify = true) {
+    state.devMode = !!on;
+    try { localStorage.setItem(DEV_MODE_KEY, state.devMode ? '1' : '0'); } catch { /* 忽略存储失败 */ }
+    const toggle = $('devModeToggle');
+    if (toggle) toggle.checked = state.devMode;
+    const options = $('developerOptions');
+    if (options) options.classList.toggle('hidden', !state.devMode);
+    if (notify) toast(state.devMode ? '开发者模式已开启' : '开发者模式已关闭');
+  }
   const VIEW_META = {
     mods: ['模组', '管理启停与加载顺序'],
     profiles: ['预设', '整套启停 + 顺序快照，一键切换'],
-    library: ['管理器库', '自己的 mod 收进库、更新副本、随时部署回游戏'],
+    library: ['管理器库', '自己的 Mod 收进库、更新副本、随时部署回游戏'],
     backups: ['备份', '导入、替换、恢复前自动留档，可随时找回'],
     logs: ['日志', '读取最新控制台日志并标记错误 / 警告'],
     nexus: ['Nexus 发现', '搜索、下载并自动更新 Nexus Mods 上的暗潮模组'],
@@ -106,6 +116,7 @@
     nexusSort: 'downloads',
     nexusBusy: false,
     nexusLoaded: false,
+    devMode: false,
     myMods: [],
     myModsData: null,
   };
@@ -172,9 +183,9 @@
         { value: 'keep', label: '保留原有', desc: '完全不写加载清单，原有启停、顺序、备注都保持不变' },
       ];
       const folderOpts = [
-        { value: 'replace', label: '替换', desc: '先备份并同步自管 mod，再清空现有用户模组，只释放包内模组' },
+        { value: 'replace', label: '替换', desc: '先备份并同步自管 Mod，再清空现有用户模组，只释放包内模组' },
         { value: 'merge', label: '合并', desc: '保留现有未涉及的模组，同名模组的文件用包内版本覆盖' },
-        { value: 'keep', label: '保留原有', desc: '不改游戏 mods 里的任何文件夹，不写入也不覆盖模组文件' },
+        { value: 'keep', label: '保留原有', desc: '不改游戏 Mods 里的任何文件夹，不写入也不覆盖模组文件' },
       ];
       root.innerHTML = `<div class="modal-box import-modal">
         <h3>导入 ${count > 1 ? count + ' 个压缩包' : '模组 / 整合包'}</h3>
@@ -184,7 +195,7 @@
           <div class="import-option-row">${listOpts.map((o) => `<button class="import-opt" data-group="list" data-value="${o.value}" aria-pressed="false"><strong>${o.label}</strong><span>${esc(o.desc)}</span></button>`).join('')}</div>
         </div>
         <div class="import-group">
-          <div class="import-group-head"><h4>模组文件夹里的模组</h4><span>mods/</span></div>
+          <div class="import-group-head"><h4>模组文件夹里的模组</h4><span>Mods/</span></div>
           <div class="import-option-row">${folderOpts.map((o) => `<button class="import-opt" data-group="folder" data-value="${o.value}" aria-pressed="false"><strong>${o.label}</strong><span>${esc(o.desc)}</span></button>`).join('')}</div>
         </div>
         <div id="importWarning" class="import-warning hidden"></div>
@@ -200,7 +211,7 @@
         const warning = $('importWarning');
         const msgs = [];
         if (mode.listMode === 'replace') msgs.push('清单：替换会用包内清单覆盖当前清单。');
-        if (mode.folderMode === 'replace') msgs.push('文件夹：替换会在自动备份并同步自管 mod 后，移除现有用户模组，只保留整合包里的模组。');
+        if (mode.folderMode === 'replace') msgs.push('文件夹：替换会在自动备份并同步自管 Mod 后，移除现有用户模组，只保留整合包里的模组。');
         if (mode.listMode === 'keep' && mode.folderMode === 'keep') msgs.push('两项都保留原有：不会做任何修改。');
         if (msgs.length) { warning.textContent = '⚠ ' + msgs.join(' '); warning.classList.toggle('danger', mode.listMode === 'replace' || mode.folderMode === 'replace'); warning.classList.remove('hidden'); }
         else warning.classList.add('hidden');
@@ -306,12 +317,12 @@
     if (dmf.installed && patch.patched) { el.className = 'dmf-banner hidden'; el.innerHTML = ''; return; }
     if (!dmf.installed) {
       el.className = 'dmf-banner err';
-      el.innerHTML = `<span class="b-text">未检测到完整的 DMF 组件（缺 ${dmf.missing ? dmf.missing.length : 0} 个文件）——没有它所有 mod 都无法加载。</span>
+      el.innerHTML = `<span class="b-text">未检测到完整的 DMF 组件（缺 ${dmf.missing ? dmf.missing.length : 0} 个文件）——没有它所有 Mod 都无法加载。</span>
         <button class="btn accent" id="btnBannerInstall">安装 DMF${dmf.payloadVersion ? ' · ' + esc(dmf.payloadVersion) : ''}</button>`;
       $('btnBannerInstall').onclick = () => installDmf(false);
     } else {
       el.className = 'dmf-banner warn';
-      el.innerHTML = `<span class="b-text">DMF 组件已安装但尚未启用 —— 游戏目前不会加载任何 mod。</span>
+      el.innerHTML = `<span class="b-text">DMF 组件已安装但尚未启用 —— 游戏目前不会加载任何 Mod。</span>
         <button class="btn accent" id="btnBannerEnable">启用 DMF</button>`;
       $('btnBannerEnable').onclick = () => patchToggle(true);
     }
@@ -493,7 +504,7 @@
       <div class="kv"><span class="k">目录</span><span class="v mono">mods\\${esc(m.name)}</span></div>
       ${deps.length ? `<div class="kv"><span class="k">依赖</span><span class="v">${esc(deps.join('、'))}</span></div>` : ''}
       <div class="detail-sec">
-        <label for="noteInput">备注（回车保存，直接写入加载清单行尾）</label>
+        <label for="noteInput">备注</label>
         <input id="noteInput" class="detail-note" type="text" maxlength="200" placeholder="点击写一条备注…" value="${esc(m.note || '')}">
       </div>
       <div class="detail-sec">
@@ -502,8 +513,8 @@
       </div>
       <div class="detail-actions">
         <button class="btn small" id="btnToggleDetail">${on ? '停用此模组' : '启用此模组'}</button>
-        <button class="btn small ${isMine ? 'danger-ghost' : 'accent'}" id="btnMyMod" title="${isMine ? '只删除管理器库里的副本并取消标记，不影响游戏 mods 目录' : '把当前版本的 mod 复制进管理器库，方便以后部署回来'}">${isMine ? '移出管理器库' : '收入管理器库'}</button>
-        <button class="btn small" id="btnOpenModsFolder">打开 mods 目录</button>
+        <button class="btn small ${isMine ? 'danger-ghost' : 'accent'}" id="btnMyMod" title="${isMine ? '只删除管理器库里的副本并取消标记，不影响游戏 Mods 目录' : '把当前版本的 Mod 复制进管理器库，方便以后部署回来'}">${isMine ? '移出管理器库' : '收入管理器库'}</button>
+        <button class="btn small" id="btnOpenModsFolder">打开 Mods 目录</button>
       </div>`;
     $('btnToggleDetail').onclick = () => toggleLocal(m.name);
     $('btnOpenModsFolder').onclick = () => rpc('open_folder', { which: 'mods' }).catch(showErr);
@@ -527,7 +538,7 @@
     if (!m) return;
     try {
       if (state.myMods.includes(name)) {
-        const ok = await modal({ title: '移出管理器库', text: `从管理器库移除「${name}」的库副本并取消自管标记？\n游戏 mods 目录里的文件不会被删除。`, okText: '移出', danger: true });
+        const ok = await modal({ title: '移出管理器库', text: `从管理器库移除「${name}」的库副本并取消自管标记？\n游戏 Mods 目录里的文件不会被删除。`, okText: '移出', danger: true });
         if (!ok) return;
         const r = await rpc('my_mod_remove', { name });
         if (!r.ok) throw new Error(r.error || '移出失败');
@@ -556,7 +567,7 @@
     const menu = $('modContextMenu');
     const on = state.enabledOrder.includes(name);
     const mine = state.myMods.includes(name);
-    const folderLabel = m.missing ? '模组目录缺失' : '打开 mod 目录';
+    const folderLabel = m.missing ? '模组目录缺失' : '打开 Mod 目录';
     menu.innerHTML = `
       <button role="menuitem" data-ctx="toggle"><svg viewBox="0 0 24 24"><path d="M12 3.5v7"/><path d="M7.2 6.6a7.2 7.2 0 1 0 9.6 0"/></svg><span>${on ? '停用此模组' : '启用此模组'}</span></button>
       <button role="menuitem" data-ctx="mine"><svg viewBox="0 0 24 24"><path d="M4.5 6.5h6v13h-6zM10.5 6.5h4.5v13h-4.5z"/><path d="m15.8 7 3.7 1-2.8 11.4-3-.8"/></svg><span>${mine ? '移出管理器库' : '收入管理器库'}</span></button>
@@ -666,9 +677,9 @@
     const list = data.mods || [];
     const inLib = list.filter((m) => m.inLib).length;
     const deployed = list.filter((m) => m.deployed).length;
-    $('librarySummary').textContent = `已标记 ${list.length} 个自管 mod · 库内有副本 ${inLib} 个 · 游戏目录已部署 ${deployed} 个`;
+    $('librarySummary').textContent = `已标记 ${list.length} 个自管 Mod · 库内有副本 ${inLib} 个 · 游戏目录已部署 ${deployed} 个`;
     if (!list.length) {
-      host.innerHTML = '<div class="blank-state" style="grid-column:1/-1"><strong>管理器库还是空的</strong>到「模组」页选中你自己的 mod，在详情里点「收入管理器库」。<br>库里的副本用于保存上次已知良好版本，随时可以部署回游戏；替换整合包前也会自动把当前版本同步进库。</div>';
+      host.innerHTML = '<div class="blank-state" style="grid-column:1/-1"><strong>管理器库还是空的</strong>到「模组」页选中你自己的 Mod，在详情里点「收入管理器库」。<br>库里的副本用于保存上次已知良好版本，随时可以部署回游戏；替换整合包前也会自动把当前版本同步进库。</div>';
       return;
     }
     host.innerHTML = list.map((m) => `<div class="card library-card">
@@ -680,9 +691,9 @@
         <span class="tag ${m.enabled ? 'on' : 'off'}">${m.enabled ? '已启用' : '未启用'}</span>
       </div>
       <div class="acts">
-        <button class="btn accent" data-lib-deploy="${esc(m.name)}" ${m.inLib ? '' : 'disabled'} title="用库内副本覆盖游戏目录里的同名 mod，当前版本先备份">部署回游戏</button>
+        <button class="btn accent" data-lib-deploy="${esc(m.name)}" ${m.inLib ? '' : 'disabled'} title="用库内副本覆盖游戏目录里的同名 Mod，当前版本先备份">部署回游戏</button>
         <button class="btn" data-lib-store="${esc(m.name)}" ${m.deployed ? '' : 'disabled'} title="把游戏目录里的当前版本保存进库，覆盖旧库副本">更新库副本</button>
-        <button class="btn danger-ghost" data-lib-remove="${esc(m.name)}" title="只删库内副本并取消标记，不影响游戏 mods 目录">移出库</button>
+        <button class="btn danger-ghost" data-lib-remove="${esc(m.name)}" title="只删库内副本并取消标记，不影响游戏 Mods 目录">移出库</button>
       </div>
     </div>`).join('');
     host.querySelectorAll('[data-lib-deploy]').forEach((b) => {
@@ -704,7 +715,7 @@
     host.querySelectorAll('[data-lib-remove]').forEach((b) => {
       b.onclick = async () => {
         const name = b.dataset.libRemove;
-        const ok = await modal({ title: '移出管理器库', text: `移除「${name}」的库副本并取消自管标记？\n游戏 mods 目录里的文件不会被删除。`, okText: '移出', danger: true });
+        const ok = await modal({ title: '移出管理器库', text: `移除「${name}」的库副本并取消自管标记？\n游戏 Mods 目录里的文件不会被删除。`, okText: '移出', danger: true });
         if (!ok) return;
         try { const r = await rpc('my_mod_remove', { name }); if (!r.ok) throw new Error(r.error || '移出失败'); toast(r.message || '已移出管理器库', 'ok'); await refreshAll(false); await loadLibrary(); }
         catch (e) { showErr(e); }
@@ -787,10 +798,10 @@
     chips.push(`<span class="analysis-chip ${a.errors ? 'err' : ''}">错误日志 ${a.errors}</span>`);
     chips.push(`<span class="analysis-chip ${a.warnings ? 'warn' : ''}">警告 ${a.warnings}</span>`);
     const topMods = (a.modErrors || []).slice(0, 3);
-    if (topMods.length) chips.push(`<span class="analysis-chip err">MOD 错误排行：${topMods.map((m) => `${esc(m.mod)} ×${m.count}`).join(' · ')}</span>`);
-    else chips.push('<span class="analysis-chip">未发现指向具体 MOD 的报错</span>');
+    if (topMods.length) chips.push(`<span class="analysis-chip err">Mod 错误排行：${topMods.map((m) => `${esc(m.mod)} ×${m.count}`).join(' · ')}</span>`);
+    else chips.push('<span class="analysis-chip">未发现指向具体 Mod 的报错</span>');
     if ((a.crashBlocks || []).length) chips.push(`<span class="analysis-chip err" title="${esc((a.crashBlocks[0].text || '').slice(0, 600))}">异常 / 崩溃块 ${a.crashBlocks.length}</span>`);
-    if (a.engineSwallowed) chips.push(`<span class="analysis-chip warn" title="疑似被 mod 主动吞掉的引擎错误行">疑似被吞错误 ${a.engineSwallowed}</span>`);
+    if (a.engineSwallowed) chips.push(`<span class="analysis-chip warn" title="疑似被 Mod 主动吞掉的引擎错误行">疑似被吞错误 ${a.engineSwallowed}</span>`);
     host.innerHTML = chips.join('');
   }
 
@@ -835,7 +846,7 @@
     const rows = [
       ['游戏目录', s.gameDirValid ? '<span class="ok-text">✓ 已识别</span>' : '<span class="err-text">✗ 未找到</span>', true],
       ['DMF 组件', dmf.installed ? '<span class="ok-text">✓ 已就绪</span>' : `<span class="err-text">✗ 不完整${dmf.missing && dmf.missing.length ? '（缺 ' + dmf.missing.length + ' 项）' : ''}</span>`, true],
-      ['mod 加载', patch.patched ? '<span class="ok-text">✓ 已启用（数据库已打补丁）</span>' : '<span class="warn-text">— 未启用</span>', true],
+      ['Mod 加载', patch.patched ? '<span class="ok-text">✓ 已启用（数据库已打补丁）</span>' : '<span class="warn-text">— 未启用</span>', true],
       ['内置组件版本', esc(dmf.payloadVersion || (dmf.payloadAvailable ? '已内置' : '未找到 dmf_payload')), true],
       ['数据目录', esc(s.dataDir), true],
     ];
@@ -844,14 +855,14 @@
   }
 
   async function installDmf(force) {
-    const ok = await modal({ title: force ? '覆盖安装 DMF' : '安装 DMF 组件', text: force ? '用内置组件覆盖游戏目录里的 DMF，旧文件会先备份到备份目录。继续？' : '把内置 DMF 组件释放到游戏目录并启用 mod 加载；被替换的同名文件先备份。继续？', okText: force ? '覆盖安装' : '安装' });
+    const ok = await modal({ title: force ? '覆盖安装 DMF' : '安装 DMF 组件', text: force ? '用内置组件覆盖游戏目录里的 DMF，旧文件会先备份到备份目录。继续？' : '把内置 DMF 组件释放到游戏目录并启用 Mod 加载；被替换的同名文件先备份。继续？', okText: force ? '覆盖安装' : '安装' });
     if (!ok) return;
     try { const r = await rpc('install_dmf', { force }); toast(r.message || (r.ok ? '完成' : r.error || '失败'), r.ok ? 'ok' : 'err'); await refreshAll(false); }
     catch (e) { showErr(e); }
   }
   async function patchToggle(enable) {
     if (!enable) {
-      const ok = await modal({ title: '停用 mod 系统', text: '将还原 bundle 数据库并重命名自动装载插件，游戏回到未装 mod 的原版状态。组件文件保留，可随时点「安装 / 启用 DMF」重新启用。继续？', okText: '停用', danger: true });
+      const ok = await modal({ title: '停用 Mod 系统', text: '将还原 bundle 数据库并重命名自动装载插件，游戏回到未装 Mod 的原版状态。组件文件保留，可随时点「安装 / 启用 DMF」重新启用。继续？', okText: '停用', danger: true });
       if (!ok) return;
     }
     try { const r = await rpc('patch_toggle', { enable }); toast(r.ok ? (r.output || (enable ? 'DMF 已启用' : 'DMF 已停用')) : (r.error || '操作失败'), r.ok ? 'ok' : 'err'); await refreshAll(false); }
@@ -862,7 +873,7 @@
       const r = await rpc('pick_folder');
       if (!r.ok) return;
       const set = await rpc('set_game_dir', { path: r.path });
-      if (!set.ok) { toast('该目录不包含 bundle 或 mods，无法作为游戏目录', 'err'); return; }
+      if (!set.ok) { toast('该目录不包含 bundle 或 Mods，无法作为游戏目录', 'err'); return; }
       toast('游戏目录已更新', 'ok'); await refreshAll(false);
     } catch (e) { showErr(e); }
   }
@@ -955,7 +966,7 @@
         ${t.updateAvailable ? `<span class="muted">→</span><span class="ver-chip new">${esc(t.latestVersion || '')}</span>` : '<span class="muted small">已是最新</span>'}
         ${t.updateAvailable ? `<button class="btn small accent" data-nup="${t.modId}">更新</button>` : ''}
         <button class="btn small" data-nre="${t.modId}" title="重新下载并覆盖安装当前版本">重装</button>
-        <button class="btn small danger-ghost" data-nuntrack="${t.modId}" title="只取消自动更新跟踪，不删除本地 mod">取消跟踪</button>
+        <button class="btn small danger-ghost" data-nuntrack="${t.modId}" title="只取消自动更新跟踪，不删除本地 Mod">取消跟踪</button>
       </div>`).join('');
     panel.querySelectorAll('[data-nup],[data-nre]').forEach((b) => {
       const id = Number(b.dataset.nup || b.dataset.nre);
@@ -1068,7 +1079,7 @@
     const tracked = ((state.nexusState && state.nexusState.tracking) || []).some((t) => Number(t.modId) === Number(modId));
     const ok = await modal({
       title: `${actionLabel} · ${name || 'Nexus 模组'}`,
-      text: `将从 Nexus 下载 ${name || '该模组'} 的${fileId ? '所选文件' : '最新主文件'}，保存到本地 downloads 目录后导入游戏 mods 目录。${tracked ? '\n\n已有本地版本会先自动备份，再覆盖安装。' : ''}\n\n将通过应用内登录得到的 Nexus 网页会话获取直链并直接下载（原理同 Edge「Nexus Mods 直链工具」扩展）。`,
+      text: `将从 Nexus 下载 ${name || '该模组'} 的${fileId ? '所选文件' : '最新主文件'}，保存到本地 downloads 目录后导入游戏 Mods 目录。${tracked ? '\n\n已有本地版本会先自动备份，再覆盖安装。' : ''}\n\n将通过应用内登录得到的 Nexus 网页会话获取直链并直接下载（原理同 Edge「Nexus Mods 直链工具」扩展）。`,
       okText: '开始下载',
     });
     if (!ok) return;
@@ -1197,6 +1208,8 @@
   function bindEvents() {
     document.querySelectorAll('.nav-btn').forEach((b) => b.addEventListener('click', () => switchView(b.dataset.view)));
     document.querySelectorAll('.theme-swatch').forEach((b) => b.addEventListener('click', () => applyUiTheme(b.dataset.theme, true)));
+    const devToggle = $('devModeToggle');
+    if (devToggle) devToggle.addEventListener('change', (e) => applyDeveloperMode(e.target.checked));
     // 模组行右键菜单：拦截浏览器原生菜单，只保留三个操作；点击外部/滚动/失焦/Escape 关闭
     document.addEventListener('pointerdown', (e) => {
       const menu = $('modContextMenu');
@@ -1239,7 +1252,7 @@
       } catch (e) { showErr(e); }
     };
     $('btnRebuild').onclick = async () => {
-      const ok = await modal({ title: '重建加载清单', text: '按磁盘现状重建 mod_load_order.txt：\n· 保留仍然存在的模组的启停状态与行尾备注\n· 移除已不存在的幽灵条目与独立说明/空行\n· 不自动启用磁盘上新出现的 mod\n\n原清单会自动备份。继续？', okText: '重建' });
+      const ok = await modal({ title: '重建加载清单', text: '按磁盘现状重建 mod_load_order.txt：\n· 保留仍然存在的模组的启停状态与行尾备注\n· 移除已不存在的幽灵条目与独立说明/空行\n· 不自动启用磁盘上新出现的 Mod\n\n原清单会自动备份。继续？', okText: '重建' });
       if (!ok) return;
       try { const r = await rpc('rebuild_order', { addNew: false, stripComments: true }); if (!r.ok) throw new Error(r.error); toast(`已重建清单：启用 ${r.enabled.length} 个`, 'ok'); await refreshAll(false); }
       catch (e) { showErr(e); }
@@ -1301,7 +1314,7 @@
     $('btnPickDir').onclick = chooseGameDir;
     $('gameDirInput').addEventListener('keydown', async (e) => {
       if (e.key !== 'Enter') return;
-      try { const r = await rpc('set_game_dir', { path: e.target.value.trim() }); if (!r.ok) { toast('目录无效：需包含 bundle 或 mods', 'err'); return; } toast('游戏目录已更新', 'ok'); await refreshAll(false); }
+      try { const r = await rpc('set_game_dir', { path: e.target.value.trim() }); if (!r.ok) { toast('目录无效：需包含 bundle 或 Mods', 'err'); return; } toast('游戏目录已更新', 'ok'); await refreshAll(false); }
       catch (err) { showErr(err); }
     });
     $('btnInstallDmf').onclick = () => installDmf(false);
@@ -1351,6 +1364,9 @@
     let savedTheme = 'mystic';
     try { savedTheme = localStorage.getItem(UI_THEME_KEY) || 'mystic'; } catch { /* 忽略 */ }
     applyUiTheme(savedTheme, false);
+    let savedDevMode = false;
+    try { savedDevMode = localStorage.getItem(DEV_MODE_KEY) === '1'; } catch { /* 忽略 */ }
+    applyDeveloperMode(savedDevMode, false);
     bindEvents();
     let attempts = 0;
     while (attempts < 25) {
@@ -1365,6 +1381,11 @@
       }
     }
     await refreshAll(false);
+    if (state.status && state.status.gameDirValid) {
+      const d = state.deps;
+      if (d && d.total > 0) toast(`启动自动依赖检查：${d.errors || 0} 个错误 · ${d.warnings || 0} 个警告`, d.errors > 0 ? 'err' : 'ok');
+      else toast('启动自动依赖检查通过：依赖与加载顺序正常', 'ok');
+    }
     setInterval(refreshStatusOnly, 5000);
     nexusAutoTick(true);
     setInterval(() => nexusAutoTick(false), 6 * 60 * 60 * 1000);

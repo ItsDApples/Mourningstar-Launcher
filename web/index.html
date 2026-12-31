@@ -91,14 +91,12 @@
                   <svg viewBox="0 0 24 24"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M4.5 19.5h15"/></svg>导出
                 </button>
                 <div id="exportMenu" class="pop-menu hidden">
-                  <button data-mode="enabled">导出已启用模组<span>含 mod 文件与干净清单</span></button>
+                  <button data-mode="enabled">导出已启用模组<span>含 Mod 文件与干净清单</span></button>
                   <button data-mode="all">导出全部模组<span>含未启用模组与当前清单</span></button>
-                  <button data-mode="list">仅导出加载清单<span>只含当前启用的 mod 名</span></button>
+                  <button data-mode="list">仅导出加载清单<span>只含当前启用的 Mod 名</span></button>
                 </div>
               </div>
               <button id="btnRefresh" class="btn">刷新</button>
-              <button id="btnDepsCheck" class="btn" title="检查缺依赖、未启用依赖、加载顺序与循环依赖">依赖检查</button>
-              <button id="btnRebuild" class="btn" title="按磁盘现状重建加载清单，写前自动备份">重建清单</button>
               <span class="toolbar-sep"></span>
               <button id="btnDiscard" class="btn" disabled>撤销</button>
               <button id="btnSave" class="btn primary" disabled>
@@ -150,7 +148,7 @@
           <div class="view-toolbar">
             <div class="summary-line" id="librarySummary">读取管理器库…</div>
             <span class="spacer"></span>
-            <button id="btnLibrarySync" class="btn accent" title="把游戏目录里所有自管 mod 的当前版本保存进库">同步到库</button>
+            <button id="btnLibrarySync" class="btn accent" title="把游戏目录里所有自管 Mod 的当前版本保存进库">同步到库</button>
             <button id="btnLibraryRefresh" class="btn">刷新</button>
           </div>
           <div id="libraryList" class="card-grid"></div>
@@ -260,9 +258,44 @@
               </div>
             </div>
 
+            <div class="panel developer-toggle-panel">
+              <div class="switch-row">
+                <div>
+                  <h3>开发者模式</h3>
+                  <p class="muted small">开启后在下方显示「开发者选项」：依赖检查、重建清单、测试与模拟。设置会被记住。</p>
+                </div>
+                <label class="switch" title="开发者模式">
+                  <input id="devModeToggle" type="checkbox">
+                  <span class="switch-slider"></span>
+                </label>
+              </div>
+            </div>
+
+            <div id="developerOptions" class="developer-options hidden">
+              <div class="panel dev-panel">
+                <h3>依赖检查</h3>
+                <p class="muted small">手动检查缺依赖、依赖未启用、加载顺序和循环依赖。每次启动应用也会自动执行一次检查。</p>
+                <div class="btn-row"><button id="btnDepsCheck" class="btn accent" title="检查缺依赖、未启用依赖、加载顺序与循环依赖">立即检查</button></div>
+              </div>
+              <div class="panel dev-panel">
+                <h3>重建清单</h3>
+                <p class="muted small">按磁盘现状重建 <code>mod_load_order.txt</code>：保留现存模组的启停与备注，清理幽灵条目，写前自动备份。</p>
+                <div class="btn-row"><button id="btnRebuild" class="btn accent" title="按磁盘现状重建加载清单，写前自动备份">重建清单</button></div>
+              </div>
+              <div class="panel dev-panel">
+                <h3>测试与模拟</h3>
+                <p class="muted small">无需真开游戏，即可测试「游戏运行中锁定编辑」等行为。</p>
+                <div class="btn-row">
+                  <button id="btnSimOn" class="btn accent">模拟游戏运行</button>
+                  <button id="btnSimOff" class="btn">停止模拟</button>
+                  <span id="simState" class="muted small"></span>
+                </div>
+              </div>
+            </div>
+
             <div class="panel">
               <h3>游戏目录</h3>
-              <p class="muted">选择包含 <code>bundle</code> 或 <code>mods</code> 的那一层文件夹。</p>
+              <p class="muted">选择包含 <code>bundle</code> 或 <code>Mods</code> 的那一层文件夹。</p>
               <div class="field-row">
                 <input id="gameDirInput" type="text" class="mono" placeholder="尚未找到游戏目录" spellcheck="false">
                 <button id="btnDetectDir" class="btn">自动识别</button>
@@ -277,7 +310,7 @@
               <div class="btn-row">
                 <button id="btnInstallDmf" class="btn accent">安装 / 启用 DMF</button>
                 <button id="btnOverwriteDmf" class="btn">覆盖安装</button>
-                <button id="btnDisableDmf" class="btn danger-ghost">停用 mod 系统</button>
+                <button id="btnDisableDmf" class="btn danger-ghost">停用 Mod 系统</button>
               </div>
               <p class="muted small">停用会还原数据库并关闭自动装载；组件文件保留，随时可重新启用。安装/覆盖前自动备份被替换文件。</p>
             </div>
@@ -288,16 +321,6 @@
               <div class="btn-row">
                 <button id="btnShaderBuild" class="btn accent">校验 / 重建缓存</button>
                 <span class="muted small">启动游戏前会自动执行；失败不会阻止启动。</span>
-              </div>
-            </div>
-
-            <div class="panel">
-              <h3>测试与模拟</h3>
-              <p class="muted">无需真开游戏，即可测试「游戏运行中锁定编辑」等行为。</p>
-              <div class="btn-row">
-                <button id="btnSimOn" class="btn">模拟游戏运行</button>
-                <button id="btnSimOff" class="btn">停止模拟</button>
-                <span id="simState" class="muted small"></span>
               </div>
             </div>
 
