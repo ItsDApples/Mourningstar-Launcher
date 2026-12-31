@@ -138,7 +138,7 @@ internal static class Program
         "export_diagnostics" => ws.ExportDiagnostics(),
         "shader_status" => ws.GetShaderStatus(),
         "shader_build" => ws.BuildShaderCache(Int(p, "timeoutSeconds", 180), Int(p, "deviceIndex", 0), Bool(p, "dryRun", false)),
-        "open_folder" => OpenFolder(ws, Str(p, "which", "data")),
+        "open_folder" => OpenFolder(ws, Str(p, "which", "data"), Str(p, "name")),
         "open_url" => OpenUrl(Str(p, "url")),
         "import_archive" => Import(ws, Str(p, "fileName"), Str(p, "base64"), Str(p, "mode", "auto")),
         "export_pack" => ws.ExportPack(Str(p, "mode", "enabled")),
@@ -190,9 +190,9 @@ internal static class Program
         catch (Exception ex) { return new { ok = false, error = ex.Message }; }
     }
 
-    private static object OpenFolder(Workspace ws, string which)
+    private static object OpenFolder(Workspace ws, string which, string name)
     {
-        ws.OpenFolder(which);
+        ws.OpenFolder(which, name);
         return new { ok = true };
     }
 

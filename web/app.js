@@ -297,6 +297,7 @@
   }
 
   function renderMods() {
+    closeModContextMenu();
     const kw = state.search.trim().toLowerCase();
     const match = (m) => !kw || [m.name, m.displayName, m.author, m.note].some((x) => String(x || '').toLowerCase().includes(kw));
     const onMods = state.enabledOrder.map((n) => modByName(n)).filter(Boolean).filter(match);
@@ -325,6 +326,12 @@
       const name = row.dataset.name;
       row.addEventListener('click', () => { state.selected = name; renderMods(); renderDetail(); });
       row.addEventListener('dblclick', () => toggleLocal(name));
+      row.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (state.selected !== name) { state.selected = name; renderMods(); renderDetail(); }
+        openModContextMenu(name, e.clientX, e.clientY);
+      });
       row.addEventListener('dragstart', (e) => {
         dragName = name;
         e.dataTransfer.effectAllowed = 'move';
@@ -441,23 +448,7 @@
       </div>`;
     $('btnToggleDetail').onclick = () => toggleLocal(m.name);
     $('btnOpenModsFolder').onclick = () => rpc('open_folder', { which: 'mods' }).catch(showErr);
-    $('btnMyMod').onclick = async () => {
-      try {
-        if (state.myMods.includes(m.name)) {
-          const ok = await modal({ title: '移出管理器库', text: `从管理器库移除「${m.name}」的库副本并取消自管标记？\n游戏 mods 目录里的文件不会被删除。`, okText: '移出', danger: true });
-          if (!ok) return;
-          const r = await rpc('my_mod_remove', { name: m.name });
-          if (!r.ok) throw new Error(r.error || '移出失败');
-          toast(r.message || '已移出管理器库', 'ok');
-        } else {
-          const r = await rpc('my_mod_add', { name: m.name });
-          if (!r.ok) throw new Error(r.error || '收入管理器库失败');
-          toast(r.message || '已收入管理器库', 'ok');
-        }
-        await refreshAll(false);
-        if (state.view === 'library') await loadLibrary();
-      } catch (e) { showErr(e); }
-    };
+    $('btnMyMod').onclick = () => toggleMyModStatus(m.name);
     const noteInput = $('noteInput');
     noteInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') noteInput.blur(); });
     noteInput.addEventListener('change', async () => {
@@ -470,6 +461,66 @@
         await refreshAll(false);
       } catch (e) { showErr(e); noteInput.value = m.note || ''; }
     });
+  }
+
+  async function toggleMyModStatus(name) {
+    const m = modByName(name);
+    if (!m) return;
+    try {
+      if (state.myMods.includes(name)) {
+        const ok = await modal({ title: '移出管理器库', text: `从管理器库移除「${name}」的库副本并取消自管标记？\n游戏 mods 目录里的文件不会被删除。`, okText: '移出', danger: true });
+        if (!ok) return;
+        const r = await rpc('my_mod_remove', { name });
+        if (!r.ok) throw new Error(r.error || '移出失败');
+        toast(r.message || '已移出管理器库', 'ok');
+      } else {
+        const r = await rpc('my_mod_add', { name });
+        if (!r.ok) throw new Error(r.error || '收入管理器库失败');
+        toast(r.message || '已收入管理器库', 'ok');
+      }
+      await refreshAll(false);
+      if (state.view === 'library') await loadLibrary();
+    } catch (e) { showErr(e); }
+  }
+
+  function closeModContextMenu() {
+    const menu = $('modContextMenu');
+    if (!menu) return;
+    menu.classList.add('hidden');
+    menu.innerHTML = '';
+  }
+
+  function openModContextMenu(name, x, y) {
+    const m = modByName(name);
+    if (!m) return;
+    closeModContextMenu();
+    const menu = $('modContextMenu');
+    const on = state.enabledOrder.includes(name);
+    const mine = state.myMods.includes(name);
+    const folderLabel = m.missing ? '模组目录缺失' : '打开 mod 目录';
+    menu.innerHTML = `
+      <button role="menuitem" data-ctx="toggle"><svg viewBox="0 0 24 24"><path d="M12 3.5v7"/><path d="M7.2 6.6a7.2 7.2 0 1 0 9.6 0"/></svg><span>${on ? '停用此模组' : '启用此模组'}</span></button>
+      <button role="menuitem" data-ctx="mine"><svg viewBox="0 0 24 24"><path d="M4.5 6.5h6v13h-6zM10.5 6.5h4.5v13h-4.5z"/><path d="m15.8 7 3.7 1-2.8 11.4-3-.8"/></svg><span>${mine ? '移出管理器库' : '收入管理器库'}</span></button>
+      <button role="menuitem" data-ctx="folder" ${m.missing ? 'disabled' : ''}><svg viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2h3.6l1.8 2h7.6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg><span>${folderLabel}</span></button>`;
+    menu.classList.remove('hidden');
+    menu.style.animation = 'none'; void menu.offsetWidth; menu.style.animation = '';
+    const rect = menu.getBoundingClientRect();
+    const pad = 8;
+    let left = x, top = y, originX = 'left', originY = 'top';
+    if (left + rect.width > window.innerWidth - pad) { left = Math.max(pad, x - rect.width); originX = 'right'; }
+    if (top + rect.height > window.innerHeight - pad) { top = Math.max(pad, y - rect.height); originY = 'bottom'; }
+    left = Math.max(pad, Math.min(left, window.innerWidth - rect.width - pad));
+    top = Math.max(pad, Math.min(top, window.innerHeight - rect.height - pad));
+    menu.style.left = left + 'px';
+    menu.style.top = top + 'px';
+    menu.style.transformOrigin = `${originY} ${originX}`;
+    menu.querySelector('[data-ctx="toggle"]').onclick = () => { closeModContextMenu(); toggleLocal(name); };
+    menu.querySelector('[data-ctx="mine"]').onclick = () => { closeModContextMenu(); toggleMyModStatus(name); };
+    menu.querySelector('[data-ctx="folder"]').onclick = () => {
+      closeModContextMenu();
+      rpc('open_folder', { which: 'mod', name }).catch(showErr);
+    };
+    menu.focus({ preventScroll: true });
   }
 
   function showErr(e) { toast('操作失败：' + (e && e.message ? e.message : e), 'err'); }
@@ -1077,6 +1128,28 @@
   function bindEvents() {
     document.querySelectorAll('.nav-btn').forEach((b) => b.addEventListener('click', () => switchView(b.dataset.view)));
     document.querySelectorAll('.theme-swatch').forEach((b) => b.addEventListener('click', () => applyUiTheme(b.dataset.theme, true)));
+    // 模组行右键菜单：拦截浏览器原生菜单，只保留三个操作；点击外部/滚动/失焦/Escape 关闭
+    document.addEventListener('pointerdown', (e) => {
+      const menu = $('modContextMenu');
+      if (menu && !menu.classList.contains('hidden') && !e.target.closest('#modContextMenu')) closeModContextMenu();
+    }, true);
+    document.addEventListener('contextmenu', (e) => { if (!e.target.closest('.mod-row')) closeModContextMenu(); });
+    document.addEventListener('scroll', closeModContextMenu, true);
+    window.addEventListener('resize', closeModContextMenu);
+    window.addEventListener('blur', closeModContextMenu);
+    $('modContextMenu').addEventListener('keydown', (e) => {
+      const menu = e.currentTarget;
+      if (e.key === 'Escape' || e.key === 'Tab') { closeModContextMenu(); return; }
+      const items = Array.from(menu.querySelectorAll('button:not(:disabled)'));
+      if (!items.length) return;
+      const cur = items.indexOf(document.activeElement);
+      let next = null;
+      if (e.key === 'ArrowDown') next = cur < 0 ? 0 : (cur + 1) % items.length;
+      else if (e.key === 'ArrowUp') next = cur <= 0 ? items.length - 1 : cur - 1;
+      else if (e.key === 'Home') next = 0;
+      else if (e.key === 'End') next = items.length - 1;
+      if (next != null) { e.preventDefault(); items[next].focus(); }
+    });
 
     $('modSearch').addEventListener('input', (e) => {
       state.search = e.target.value;

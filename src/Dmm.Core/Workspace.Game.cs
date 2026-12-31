@@ -149,9 +149,17 @@ public sealed partial class Workspace
         return new { found = true, distro, path = best, lines, errors = lines.Count(l => l.Level == "error"), warnings = lines.Count(l => l.Level == "warn"), total = lines.Count };
     }
 
-    public void OpenFolder(string which)
+    public void OpenFolder(string which, string? modName = null)
     {
-        var target = which switch
+        string? target;
+        if (which == "mod")
+        {
+            var safe = Path.GetFileName(modName ?? "");
+            if (string.IsNullOrWhiteSpace(safe) || safe != modName) return;
+            target = Path.Combine(ModsDir, safe);
+            if (!Directory.Exists(target)) return;
+        }
+        else target = which switch
         {
             "game" => GameDir,
             "mods" => ModsDir,
@@ -161,7 +169,7 @@ public sealed partial class Workspace
             _ => Paths.DataDir,
         };
         if (string.IsNullOrWhiteSpace(target)) return;
-        Directory.CreateDirectory(target);
+        if (which != "game" && which != "mods") Directory.CreateDirectory(target);
         try { Process.Start(new ProcessStartInfo("explorer.exe", "\"" + target + "\"") { UseShellExecute = true }); } catch { }
     }
 }
