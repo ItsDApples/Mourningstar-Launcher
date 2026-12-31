@@ -881,6 +881,16 @@
       pill.querySelector('span').textContent = `Nexus · ${state.nexusAccount.name || '已连接'}${state.nexusAccount.isPremium ? ' · Premium' : ' · 普通账号'}`;
     } else { pill.className = 'status-pill warn'; pill.querySelector('span').textContent = 'API Key 已保存（尚未验证）'; }
     $('nexusSyncInfo').textContent = st.lastCheck ? `上次检查 ${fmtTime(st.lastCheck)} · ${st.lastResult || ''}` : '尚未检查更新';
+    const hasCookie = !!st.hasSessionCookie;
+    const cookieBtn = $('btnNexusCookieToggle');
+    if (cookieBtn) {
+      cookieBtn.textContent = hasCookie ? '网页直链 · 已配置' : '网页直链设置';
+      cookieBtn.classList.toggle('accent', !hasCookie);
+    }
+    const cookieStatus = $('nexusCookieStatus');
+    if (cookieStatus) cookieStatus.textContent = hasCookie ? (st.cookieSource === 'env' ? '来自 NEXUS_SESSION_COOKIE 环境变量' : '已加密保存 · 下载时优先尝试网页会话直链') : '未配置：官方接口受限时只能手动下载';
+    const clearCookieBtn = $('btnNexusClearCookie');
+    if (clearCookieBtn) clearCookieBtn.disabled = !hasCookie || st.cookieSource === 'env';
     $('nexusAutoCheck').checked = !!st.autoCheckOnStart;
     $('nexusAutoInstall').checked = !!st.autoInstallUpdates;
     $('nexusExcludeAdult').checked = !!st.excludeAdult;
@@ -1014,9 +1024,10 @@
   async function installNexusMod(modId, fileId, name, actionLabel) {
     if (state.nexusBusy) { toast('已有 Nexus 下载任务正在进行，请稍候…'); return; }
     const tracked = ((state.nexusState && state.nexusState.tracking) || []).some((t) => Number(t.modId) === Number(modId));
+    const webReady = !!(state.nexusState && state.nexusState.hasSessionCookie);
     const ok = await modal({
       title: `${actionLabel} · ${name || 'Nexus 模组'}`,
-      text: `将从 Nexus 下载 ${name || '该模组'} 的${fileId ? '所选文件' : '最新主文件'}，保存到本地 downloads 目录后导入游戏 mods 目录。${tracked ? '\n\n已有本地版本会先自动备份，再覆盖安装。' : ''}\n\n普通 Nexus 账号可能无法使用接口直链，届时会提示并打开网页。`,
+      text: `将从 Nexus 下载 ${name || '该模组'} 的${fileId ? '所选文件' : '最新主文件'}，保存到本地 downloads 目录后导入游戏 mods 目录。${tracked ? '\n\n已有本地版本会先自动备份，再覆盖安装。' : ''}\n\n${webReady ? '已配置网页会话直链：优先用你自己的已登录 Nexus 会话获取直链（与 Edge「Nexus Mods 直链工具」扩展相同流程）。' : '未配置网页会话直链：将先走官方 API；普通账号受接口限制时会提示并打开网页。可在「网页直链设置」里配置。'}`,
       okText: '开始下载',
     });
     if (!ok) return;
@@ -1263,6 +1274,27 @@
       const ok = await modal({ title: '断开 Nexus', text: '删除本机保存的 Nexus API Key？不会删除已下载的模组与跟踪记录。', okText: '断开', danger: true });
       if (!ok) return;
       try { await rpc('nexus_clear_key'); state.nexusAccount = null; state.nexusLoaded = false; state.nexusResults = []; state.nexusTotal = 0; await refreshNexusState(); renderNexusHeader(); } catch (e) { showErr(e); }
+    };
+    $('btnNexusCookieToggle').onclick = () => $('nexusCookiePanel').classList.toggle('hidden');
+    $('btnNexusSaveCookie').onclick = async () => {
+      const input = $('nexusCookieInput'); const value = input.value.trim();
+      if (!value) { toast('请粘贴 nexusmods_session Cookie', 'err'); input.focus(); return; }
+      const btn = $('btnNexusSaveCookie'); btn.disabled = true;
+      try {
+        const r = await rpc('nexus_set_cookie', { cookie: value });
+        if (!r.ok) throw new Error(r.error || '保存会话失败');
+        input.value = '';
+        toast('网页会话 Cookie 已加密保存；下载时会优先尝试网页直链', 'ok');
+        await refreshNexusState();
+      } catch (e) { showErr(e); }
+      finally { btn.disabled = false; }
+    };
+    $('nexusCookieInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btnNexusSaveCookie').click(); });
+    $('btnNexusClearCookie').onclick = async () => {
+      const ok = await modal({ title: '清除网页会话 Cookie', text: '删除本机保存的 Nexus 网页会话 Cookie？之后将只使用官方 API 直链。', okText: '清除', danger: true });
+      if (!ok) return;
+      try { const r = await rpc('nexus_clear_cookie'); if (!r.ok) throw new Error(r.error || '清除失败'); toast('已清除网页会话 Cookie', 'ok'); await refreshNexusState(); }
+      catch (e) { showErr(e); }
     };
     $('nexusAutoCheck').addEventListener('change', saveNexusAutoSettings);
     $('nexusAutoInstall').addEventListener('change', saveNexusAutoSettings);

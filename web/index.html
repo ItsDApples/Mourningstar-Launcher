@@ -212,9 +212,19 @@
               <div class="btn-row">
                 <button id="btnNexusCheck" class="btn accent">检查更新</button>
                 <button id="btnNexusAutoUpdate" class="btn">更新全部</button>
+                <button id="btnNexusCookieToggle" class="btn accent">网页直链设置</button>
                 <button id="btnNexusAutoToggle" class="btn">自动更新设置</button>
                 <button id="btnNexusClearKey" class="btn danger-ghost">断开</button>
               </div>
+            </div>
+            <div id="nexusCookiePanel" class="auto-panel nexus-cookie-panel hidden">
+              <div class="cookie-head"><strong>网页会话直链</strong><span id="nexusCookieStatus" class="muted small"></span></div>
+              <div class="field-row cookie-row">
+                <input id="nexusCookieInput" type="password" placeholder="粘贴 nexusmods_session=… 或浏览器 Cookie 串" autocomplete="off" spellcheck="false">
+                <button id="btnNexusSaveCookie" class="btn primary">保存会话</button>
+                <button id="btnNexusClearCookie" class="btn danger-ghost">清除会话</button>
+              </div>
+              <p class="muted small">原理同 Edge「Nexus Mods 直链工具」扩展：用你自己已登录的账号会话请求文件页直链。Cookie 只用 Windows DPAPI 加密保存在本机，不读取浏览器数据库、不上传。获取方式：浏览器登录 nexusmods.com → F12 → Application → Cookies → 复制 <code>nexusmods_session</code> 的值。仅用于下载你有权访问的文件；直链有时效性，会话过期后需重新粘贴。</p>
             </div>
             <div id="nexusAutoPanel" class="auto-panel hidden">
               <label class="check-label"><input id="nexusAutoCheck" type="checkbox"> 启动应用时自动检查已安装模组的更新</label>

@@ -12,13 +12,16 @@ public sealed class NexusTests : IDisposable
     {
         public string RemoteVersion { get; set; } = "2.0.0";
         public bool ForbidLink { get; set; }
+        public bool WebSessionFails { get; set; }
         public List<string> Requests { get; } = new();
+        public List<string> CookieHeaders { get; } = new();
         public string? LastApiKey { get; private set; }
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var url = request.RequestUri!.ToString();
             Requests.Add(url);
+            if (request.Headers.TryGetValues("Cookie", out var cookies)) CookieHeaders.Add(cookies.FirstOrDefault() ?? "");
             if (request.RequestUri.Host == "cdn.example.test")
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(MakeZip()) });
             if (request.Headers.TryGetValues("apikey", out var keys)) LastApiKey = keys.FirstOrDefault();
@@ -28,6 +31,17 @@ public sealed class NexusTests : IDisposable
             {
                 if (ForbidLink) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden) { Content = new StringContent("{\"message\":\"Not premium\"}") });
                 return Json("[{\"name\":\"CDN\",\"short_name\":\"cdn\",\"URI\":\"https://cdn.example.test/files/TestModX-2.0.0.zip\"}]");
+            }
+            if (url.StartsWith("https://www.nexusmods.com/warhammer40kdarktide/mods/500?tab=files"))
+            {
+                if (WebSessionFails) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("<html>Please sign in</html>") });
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("<html><script>const x = '?game_id=42';</script></html>") });
+            }
+            if (url.StartsWith("https://www.nexusmods.com/Core/Libs/Common/Managers/Downloads?GenerateDownloadUrl"))
+            {
+                if (WebSessionFails || request.Headers.GetValues("Cookie").All(c => !c.Contains("nexusmods_session=")))
+                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden) { Content = new StringContent("forbidden") });
+                return Json("{\"url\":\"https://cdn.example.test/files/TestModX-2.0.0.zip\"}");
             }
             if (url.EndsWith("/v2/graphql"))
             {
@@ -62,11 +76,14 @@ public sealed class NexusTests : IDisposable
     private readonly FakeNexusHandler _handler = new();
     private readonly Workspace _ws;
     private readonly string? _oldEnv;
+    private readonly string? _oldCookieEnv;
 
     public NexusTests()
     {
         _oldEnv = Environment.GetEnvironmentVariable("NEXUS_API_KEY");
+        _oldCookieEnv = Environment.GetEnvironmentVariable("NEXUS_SESSION_COOKIE");
         Environment.SetEnvironmentVariable("NEXUS_API_KEY", "test-key");
+        Environment.SetEnvironmentVariable("NEXUS_SESSION_COOKIE", null);
         _root = Path.Combine(Path.GetTempPath(), "dmm_nexus_tests_" + Guid.NewGuid().ToString("N"));
         _data = Path.Combine(_root, "data");
         _game = Path.Combine(_root, "game");
@@ -79,6 +96,7 @@ public sealed class NexusTests : IDisposable
     public void Dispose()
     {
         Environment.SetEnvironmentVariable("NEXUS_API_KEY", _oldEnv);
+        Environment.SetEnvironmentVariable("NEXUS_SESSION_COOKIE", _oldCookieEnv);
         try { if (Directory.Exists(_root)) Directory.Delete(_root, true); } catch { }
     }
 
@@ -142,6 +160,38 @@ public sealed class NexusTests : IDisposable
         Assert.Contains("\"ok\": false", json);
         Assert.Contains("\"requiresManual\": true", json);
         Assert.Contains("tab=files", json);
+        Assert.False(Directory.Exists(Path.Combine(_game, "mods", "TestModX")));
+    }
+
+    [Fact]
+    public void Install_WithWebSessionCookie_UsesGenerateDownloadUrlFlow()
+    {
+        _handler.ForbidLink = true; // Premium API path unavailable；模拟普通账号
+        Environment.SetEnvironmentVariable("NEXUS_SESSION_COOKIE", "test-session-value");
+        var state = JsonDefaults.ToJson(_ws.GetNexusState());
+        Assert.Contains("\"hasSessionCookie\": true", state);
+        Assert.Contains("\"cookieSource\": \"env\"", state);
+        var json = JsonDefaults.ToJson(_ws.NexusInstallMod(500));
+        Assert.Contains("\"ok\": true", json);
+        Assert.Contains("\"downloadSource\": \"web-session\"", json);
+        Assert.Contains("网页会话直链", json);
+        Assert.Contains(_handler.Requests, r => r.Contains("GenerateDownloadUrl"));
+        Assert.Contains(_handler.Requests, r => r.Contains("/warhammer40kdarktide/mods/500?tab=files"));
+        Assert.Contains("nexusmods_session=test-session-value", _handler.CookieHeaders);
+        Assert.True(Directory.Exists(Path.Combine(_game, "mods", "TestModX")));
+    }
+
+    [Fact]
+    public void Install_WithExpiredWebSessionAndNoApiLink_ReturnsManualWithConfiguredFlag()
+    {
+        _handler.ForbidLink = true;
+        _handler.WebSessionFails = true;
+        Environment.SetEnvironmentVariable("NEXUS_SESSION_COOKIE", "nexusmods_session=expired");
+        var json = JsonDefaults.ToJson(_ws.NexusInstallMod(500));
+        Assert.Contains("\"ok\": false", json);
+        Assert.Contains("\"requiresManual\": true", json);
+        Assert.Contains("\"webSessionConfigured\": true", json);
+        Assert.Contains("网页会话直链失败", json);
         Assert.False(Directory.Exists(Path.Combine(_game, "mods", "TestModX")));
     }
 }

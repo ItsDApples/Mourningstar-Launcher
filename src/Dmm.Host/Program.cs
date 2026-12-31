@@ -152,6 +152,8 @@ internal static class Program
         "nexus_state" => ws.GetNexusState(),
         "nexus_set_key" => ws.SaveNexusKey(Str(p, "key")),
         "nexus_clear_key" => ws.ClearNexusKey(),
+        "nexus_set_cookie" => ws.SaveNexusCookie(Str(p, "cookie")),
+        "nexus_clear_cookie" => ws.ClearNexusCookie(),
         "nexus_validate_key" => ws.ValidateNexusKey(),
         "nexus_search" => ws.NexusSearch(Str(p, "term"), Str(p, "sort", "downloads"), Str(p, "direction", "DESC"), Int(p, "offset", 0), Int(p, "count", 24), BoolOpt(p, "excludeAdult")),
         "nexus_get_mod" => ws.NexusGetMod(Int(p, "modId", 0)),

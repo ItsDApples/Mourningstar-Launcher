@@ -398,6 +398,11 @@ html[data-theme="plague"] .theme-swatch[data-theme="plague"] .sw-dot, html[data-
 .nexus-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 11px; }
 .nexus-account { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .auto-panel { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 11px 15px; margin-bottom: 11px; background: linear-gradient(155deg, #fff, rgba(var(--accent-rgb), .085)); border-radius: 16px; box-shadow: var(--shadow-soft); font-size: 12px; }
+.nexus-cookie-panel { flex-direction: column; align-items: stretch; gap: 9px; }
+.nexus-cookie-panel .cookie-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.nexus-cookie-panel .cookie-head strong { color: var(--ink); font-size: 12.5px; }
+.nexus-cookie-panel .cookie-row input { flex: 1; min-width: 0; }
+.nexus-cookie-panel p { margin: 0; line-height: 1.7; color: var(--ink-2); }
 .nexus-update-panel { background: linear-gradient(160deg, rgba(255,255,255,.95), rgba(255,255,255,.78)); border: 1px solid rgba(255,255,255,.9); border-radius: 20px; margin-bottom: 12px; overflow: hidden; flex-shrink: 0; max-height: 205px; overflow-y: auto; box-shadow: var(--shadow-soft); }
 .nexus-update-panel .up-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 15px; font-size: 12px; color: var(--ink-2); background: rgba(var(--accent-rgb), .035); }
 .nexus-update-panel .up-head b { color: var(--accent-deep); font-size: 13px; }
