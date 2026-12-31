@@ -23,6 +23,10 @@
           <svg viewBox="0 0 24 24"><path d="M4 7h8M15.5 7H20M4 17h2M9.5 17H20"/><circle cx="13.7" cy="7" r="1.9"/><circle cx="7.7" cy="17" r="1.9"/></svg>
           <span>预设</span>
         </button>
+        <button class="nav-btn" data-view="library" title="管理器库">
+          <svg viewBox="0 0 24 24"><path d="M4.5 5.5h5v14h-5zM9.5 5.5h5v14h-5z"/><path d="m14.8 6.1 4.2 1.2-3.4 12.6-3.4-1"/></svg>
+          <span>模组库</span>
+        </button>
         <button class="nav-btn" data-view="backups" title="备份">
           <svg viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.4"/><path d="M3.5 3.8v4.6h4.6"/><path d="M12 7.6V12l3 1.8"/></svg>
           <span>备份</span>
@@ -142,6 +146,16 @@
         </section>
 
         <!-- ============ 备份 ============ -->
+        <section class="view" id="view-library">
+          <div class="view-toolbar">
+            <div class="summary-line" id="librarySummary">读取管理器库…</div>
+            <span class="spacer"></span>
+            <button id="btnLibrarySync" class="btn accent" title="把游戏目录里所有自管 mod 的当前版本保存进库">同步到库</button>
+            <button id="btnLibraryRefresh" class="btn">刷新</button>
+          </div>
+          <div id="libraryList" class="card-grid"></div>
+        </section>
+
         <section class="view" id="view-backups">
           <div class="view-toolbar">
             <div class="summary-line" id="backupSummary">读取中…</div>

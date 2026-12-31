@@ -66,6 +66,7 @@
   const VIEW_META = {
     mods: ['模组', '管理启停与加载顺序'],
     profiles: ['预设', '整套启停 + 顺序快照，一键切换'],
+    library: ['管理器库', '自己的 mod 收进库、更新副本、随时部署回游戏'],
     backups: ['备份', '导入、替换、恢复前自动留档，可随时找回'],
     logs: ['日志', '读取最新控制台日志并标记错误 / 警告'],
     nexus: ['Nexus 发现', '搜索、下载并自动更新 Nexus Mods 上的暗潮模组'],
@@ -101,6 +102,8 @@
     nexusSort: 'downloads',
     nexusBusy: false,
     nexusLoaded: false,
+    myMods: [],
+    myModsData: null,
   };
 
   let dragName = null;
@@ -173,13 +176,16 @@
   async function refreshAll(showToast = false) {
     try {
       state.busy = true;
-      const [status, payload, deps] = await Promise.all([
+      const [status, payload, deps, myState] = await Promise.all([
         rpc('status'), rpc('get_mods'),
         rpc('check_deps').catch(() => ({ ok: true, errors: 0, warnings: 0, total: 0, issues: [] })),
+        rpc('my_mods_list').catch(() => null),
       ]);
       state.status = status;
       state.mods = payload.mods || [];
       state.deps = deps;
+      state.myModsData = myState && myState.ok ? myState : { ok: true, names: [], mods: [] };
+      state.myMods = (state.myModsData.names || []).slice();
       state.enabledOrder = state.mods.filter((m) => m.enabled).sort((a, b) => (a.order || 0) - (b.order || 0)).map((m) => m.name);
       state.savedOrder = [...state.enabledOrder];
       if (state.selected && !state.mods.some((m) => m.name === state.selected)) state.selected = null;
@@ -188,6 +194,7 @@
       renderMods();
       renderDetail();
       renderDepsBar();
+      if (state.view === 'library') renderLibrary();
       if (state.view === 'settings') renderSettings();
       if (showToast) toast('已刷新', 'ok');
     } catch (e) {
@@ -404,6 +411,7 @@
     const idx = state.enabledOrder.indexOf(m.name);
     const deps = (m.dependencies || []).filter(Boolean);
     const depIssues = depIssuesFor(m.name);
+    const isMine = state.myMods.includes(m.name);
     pane.innerHTML = `
       <div class="detail-head">
         <h3>${esc(m.displayName || m.name)}</h3>
@@ -428,10 +436,28 @@
       </div>
       <div class="detail-actions">
         <button class="btn small" id="btnToggleDetail">${on ? '停用此模组' : '启用此模组'}</button>
+        <button class="btn small ${isMine ? 'danger-ghost' : 'accent'}" id="btnMyMod" title="${isMine ? '只删除管理器库里的副本并取消标记，不影响游戏 mods 目录' : '把当前版本的 mod 复制进管理器库，方便以后部署回来'}">${isMine ? '移出管理器库' : '收入管理器库'}</button>
         <button class="btn small" id="btnOpenModsFolder">打开 mods 目录</button>
       </div>`;
     $('btnToggleDetail').onclick = () => toggleLocal(m.name);
     $('btnOpenModsFolder').onclick = () => rpc('open_folder', { which: 'mods' }).catch(showErr);
+    $('btnMyMod').onclick = async () => {
+      try {
+        if (state.myMods.includes(m.name)) {
+          const ok = await modal({ title: '移出管理器库', text: `从管理器库移除「${m.name}」的库副本并取消自管标记？\n游戏 mods 目录里的文件不会被删除。`, okText: '移出', danger: true });
+          if (!ok) return;
+          const r = await rpc('my_mod_remove', { name: m.name });
+          if (!r.ok) throw new Error(r.error || '移出失败');
+          toast(r.message || '已移出管理器库', 'ok');
+        } else {
+          const r = await rpc('my_mod_add', { name: m.name });
+          if (!r.ok) throw new Error(r.error || '收入管理器库失败');
+          toast(r.message || '已收入管理器库', 'ok');
+        }
+        await refreshAll(false);
+        if (state.view === 'library') await loadLibrary();
+      } catch (e) { showErr(e); }
+    };
     const noteInput = $('noteInput');
     noteInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') noteInput.blur(); });
     noteInput.addEventListener('change', async () => {
@@ -513,6 +539,67 @@
     if (!name) { toast('请先输入预设名称', 'err'); $('profileName').focus(); return; }
     try { const r = await rpc('save_profile', { name }); if (!r.ok) throw new Error(r.error); $('profileName').value = ''; toast(`已保存预设：${name}`, 'ok'); await loadProfiles(); }
     catch (e) { showErr(e); }
+  }
+
+  /* ---------------- 管理器库（我的 mod） ---------------- */
+  async function loadLibrary() {
+    try {
+      const r = await rpc('my_mods_list');
+      state.myModsData = r && r.ok ? r : { ok: true, names: [], mods: [] };
+      state.myMods = (state.myModsData.names || []).slice();
+      renderLibrary();
+    } catch (e) { showErr(e); }
+  }
+  function renderLibrary() {
+    const host = $('libraryList'); if (!host) return;
+    const data = state.myModsData || { mods: [] };
+    const list = data.mods || [];
+    const inLib = list.filter((m) => m.inLib).length;
+    const deployed = list.filter((m) => m.deployed).length;
+    $('librarySummary').textContent = `已标记 ${list.length} 个自管 mod · 库内有副本 ${inLib} 个 · 游戏目录已部署 ${deployed} 个`;
+    if (!list.length) {
+      host.innerHTML = '<div class="blank-state" style="grid-column:1/-1"><strong>管理器库还是空的</strong>到「模组」页选中你自己的 mod，在详情里点「收入管理器库」。<br>库里的副本用于保存上次已知良好版本，随时可以部署回游戏；替换整合包前也会自动把当前版本同步进库。</div>';
+      return;
+    }
+    host.innerHTML = list.map((m) => `<div class="card library-card">
+      <h3 title="${esc(m.name)}">${esc(m.name)}</h3>
+      <div class="meta">${m.inLib ? fmtBytes(m.sizeBytes) + ' · 更新于 ' + esc(fmtTime(m.updated)) : '库内暂无副本'}</div>
+      <div class="tags">
+        <span class="tag ${m.inLib ? 'on' : 'err'}">${m.inLib ? '库内有副本' : '库内无副本'}</span>
+        <span class="tag ${m.deployed ? 'on' : 'off'}">${m.deployed ? '游戏目录已部署' : '游戏目录无此目录'}</span>
+        <span class="tag ${m.enabled ? 'on' : 'off'}">${m.enabled ? '已启用' : '未启用'}</span>
+      </div>
+      <div class="acts">
+        <button class="btn accent" data-lib-deploy="${esc(m.name)}" ${m.inLib ? '' : 'disabled'} title="用库内副本覆盖游戏目录里的同名 mod，当前版本先备份">部署回游戏</button>
+        <button class="btn" data-lib-store="${esc(m.name)}" ${m.deployed ? '' : 'disabled'} title="把游戏目录里的当前版本保存进库，覆盖旧库副本">更新库副本</button>
+        <button class="btn danger-ghost" data-lib-remove="${esc(m.name)}" title="只删库内副本并取消标记，不影响游戏 mods 目录">移出库</button>
+      </div>
+    </div>`).join('');
+    host.querySelectorAll('[data-lib-deploy]').forEach((b) => {
+      b.onclick = async () => {
+        const name = b.dataset.libDeploy;
+        const ok = await modal({ title: '部署回游戏', text: `用管理器库里的副本覆盖游戏目录中的「${name}」？\n游戏里当前的版本会先自动备份；若当前是源码 Junction，会替换为普通副本并提示。`, okText: '部署回游戏' });
+        if (!ok) return;
+        try { const r = await rpc('my_mod_deploy', { name }); if (!r.ok) throw new Error(r.error || '部署失败'); toast(r.message || `已部署 ${name}`, 'ok'); await refreshAll(false); await loadLibrary(); }
+        catch (e) { showErr(e); }
+      };
+    });
+    host.querySelectorAll('[data-lib-store]').forEach((b) => {
+      b.onclick = async () => {
+        const name = b.dataset.libStore;
+        try { const r = await rpc('my_mod_store', { name }); if (!r.ok) throw new Error(r.error || '保存失败'); toast(r.message || `已更新库副本：${name}`, 'ok'); await loadLibrary(); }
+        catch (e) { showErr(e); }
+      };
+    });
+    host.querySelectorAll('[data-lib-remove]').forEach((b) => {
+      b.onclick = async () => {
+        const name = b.dataset.libRemove;
+        const ok = await modal({ title: '移出管理器库', text: `移除「${name}」的库副本并取消自管标记？\n游戏 mods 目录里的文件不会被删除。`, okText: '移出', danger: true });
+        if (!ok) return;
+        try { const r = await rpc('my_mod_remove', { name }); if (!r.ok) throw new Error(r.error || '移出失败'); toast(r.message || '已移出管理器库', 'ok'); await refreshAll(false); await loadLibrary(); }
+        catch (e) { showErr(e); }
+      };
+    });
   }
 
   /* ---------------- 备份 ---------------- */
@@ -980,6 +1067,7 @@
     $('viewTitle').textContent = meta[0];
     $('viewSubtitle').textContent = meta[1];
     if (view === 'profiles') loadProfiles();
+    else if (view === 'library') loadLibrary();
     else if (view === 'backups') loadBackups();
     else if (view === 'logs') loadLogs();
     else if (view === 'nexus') loadNexusView();
@@ -1035,6 +1123,17 @@
     $('btnSaveProfile').onclick = saveProfile;
     $('profileName').addEventListener('keydown', (e) => { if (e.key === 'Enter') saveProfile(); });
     $('btnProfilesRefresh').onclick = loadProfiles;
+    $('btnLibraryRefresh').onclick = loadLibrary;
+    $('btnLibrarySync').onclick = async () => {
+      const btn = $('btnLibrarySync'); btn.disabled = true;
+      try {
+        const r = await rpc('my_mods_sync');
+        if (!r.ok) throw new Error(r.error || '同步失败');
+        toast(r.message || '已同步到管理器库', r.skipped && r.skipped.length ? 'err' : 'ok');
+        await refreshAll(false); await loadLibrary();
+      } catch (e) { showErr(e); }
+      finally { btn.disabled = false; }
+    };
 
     $('btnCreateBackup').onclick = async () => {
       try { const r = await rpc('create_backup'); toast(`已创建备份：${r.backup.id}`, 'ok'); await loadBackups(); }

@@ -302,8 +302,8 @@ input[type="checkbox"] { accent-color: var(--accent-strong); width: 15px; height
 .card h3 { margin: 0; font-size: 15.5px; font-weight: 740; letter-spacing: -.015em; word-break: break-word; color: var(--ink); }
 .card .meta { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .card .tags { display: flex; flex-wrap: wrap; gap: 5px; }
-.card .acts { display: flex; gap: 7px; margin-top: 4px; }
-.card .acts .btn { flex: 1; height: 32px; font-size: 12px; border-radius: 11px; }
+.card .acts { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 4px; }
+.card .acts .btn { flex: 1 1 auto; height: 32px; font-size: 12px; border-radius: 11px; }
 .rows-card { flex: 1; min-height: 0; overflow-y: auto; background: linear-gradient(160deg, rgba(255,255,255,.95), rgba(255,255,255,.78)); border: 1px solid rgba(255,255,255,.9); border-radius: var(--radius-xl); padding: 8px; box-shadow: var(--shadow-card); }
 .data-row { display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 16px; transition: background-color .16s ease; }
 .data-row + .data-row { margin-top: 2px; }

@@ -312,4 +312,56 @@ public sealed class WorkspaceTests : IDisposable
         Assert.Equal("旧个人备注", ws3.ScanMods().Single(m => m.Name == "Alpha").Note);
         Assert.False(File.Exists(legacyPath));
     }
+
+    [Fact]
+    public void MyMods_AddUpdateDeployRemove_RoundTrip()
+    {
+        var alphaDir = Path.Combine(_game, "mods", "Alpha");
+        var libraryDir = Path.Combine(_data, "my_mods", "Alpha");
+        var added = JsonDefaults.ToJson(_ws.AddMyMod("Alpha"));
+        Assert.Contains("\"ok\": true", added);
+        Assert.True(Directory.Exists(libraryDir));
+        Assert.True(File.Exists(Path.Combine(libraryDir, "Alpha.mod")));
+        var state0 = JsonDefaults.ToJson(_ws.GetMyModsState());
+        Assert.Contains("\"inLib\": true", state0);
+        Assert.Contains("\"deployed\": true", state0);
+        // 游戏目录里继续开发：新增文件尚未进库；部署库副本会还原到上次已知良好状态并备份当前版本
+        var experiment = Path.Combine(alphaDir, "experiment.lua");
+        File.WriteAllText(experiment, "return 'wip'");
+        var deployed = JsonDefaults.ToJson(_ws.DeployMyMod("Alpha"));
+        Assert.Contains("\"ok\": true", deployed);
+        Assert.False(File.Exists(experiment));
+        Assert.True(Directory.GetFiles(_ws.Paths.BackupsDir, "Alpha.mod", SearchOption.AllDirectories).Any());
+        // 更新库副本后，新增文件进入库；再次部署后存在且内容一致
+        File.WriteAllText(experiment, "return 'ready'");
+        Assert.Contains("\"ok\": true", JsonDefaults.ToJson(_ws.StoreMyMod("Alpha")));
+        Assert.Equal("return 'ready'", File.ReadAllText(Path.Combine(libraryDir, "experiment.lua")));
+        Assert.Contains("\"ok\": true", JsonDefaults.ToJson(_ws.DeployMyMod("Alpha")));
+        Assert.Equal("return 'ready'", File.ReadAllText(experiment));
+        // 移出库只删库副本和标记，不动游戏目录
+        Assert.Contains("\"ok\": true", JsonDefaults.ToJson(_ws.RemoveMyMod("Alpha")));
+        Assert.False(Directory.Exists(libraryDir));
+        Assert.True(Directory.Exists(alphaDir));
+        Assert.Contains("\"ok\": false", JsonDefaults.ToJson(_ws.StoreMyMod("Alpha")));
+    }
+
+    [Fact]
+    public void ImportReplace_SyncsMyModsBeforeRemovingGameMods()
+    {
+        Assert.Contains("\"ok\": true", JsonDefaults.ToJson(_ws.AddMyMod("Alpha")));
+        File.WriteAllText(Path.Combine(_game, "mods", "Alpha", "wip.lua"), "wip");
+        using var ms = new MemoryStream();
+        using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, true))
+        {
+            var e = zip.CreateEntry("mods/Gamma/Gamma.mod");
+            using (var w = new StreamWriter(e.Open(), new UTF8Encoding(false))) w.Write("return { version = \"3.0\", packages = {} }");
+            var l = zip.CreateEntry("mods/mod_load_order.txt");
+            using (var w = new StreamWriter(l.Open(), new UTF8Encoding(false))) w.Write("Gamma\n");
+        }
+        var res = JsonDefaults.ToJson(_ws.ImportArchive("pack.zip", ms.ToArray(), "replace"));
+        Assert.Contains("\"ok\": true", res);
+        Assert.False(Directory.Exists(Path.Combine(_game, "mods", "Alpha")));
+        Assert.Equal("wip", File.ReadAllText(Path.Combine(_data, "my_mods", "Alpha", "wip.lua")));
+        Assert.True(Directory.Exists(Path.Combine(_game, "mods", "Gamma")));
+    }
 }

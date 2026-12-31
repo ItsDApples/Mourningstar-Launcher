@@ -73,6 +73,10 @@
     if (method === 'status') return JSON.parse(JSON.stringify(status));
     if (method === 'get_mods') return { mods: JSON.parse(JSON.stringify(mods)) };
     if (method === 'get_profiles') return { profiles };
+    if (method === 'my_mods_list') return { ok: true, names: ['NumericUI', 'BetterBots'], mods: [
+      { name: 'NumericUI', inLib: true, deployed: true, enabled: true, sizeBytes: 482304, updated: '2026-12-30T21:40:00' },
+      { name: 'BetterBots', inLib: true, deployed: true, enabled: false, sizeBytes: 1290240, updated: '2026-12-30T21:35:00' },
+    ] };
     if (method === 'get_backups') return { backups };
     if (method === 'check_deps') return { ok: true, errors: 0, warnings: 0, total: 0, checkedMods: 8, issues: [] };
     if (method === 'analyze_logs') return {

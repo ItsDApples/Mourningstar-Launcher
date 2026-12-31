@@ -177,6 +177,8 @@ public sealed partial class Workspace
             int added = 0, updated = 0, removed = 0;
             if (mode == "replace")
             {
+                // 自管 mod 常直接在游戏目录里调试；换包删除旧 mods 前先同步到管理器库，避免丢失最新改动
+                SyncMyModsBeforeDestructiveChange();
                 if (Directory.Exists(ModsDir))
                 {
                     foreach (var d in Directory.EnumerateDirectories(ModsDir).ToList())

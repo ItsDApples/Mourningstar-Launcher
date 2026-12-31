@@ -86,11 +86,14 @@ def main():
         page.locator('.nav-btn[data-view="mods"]').click(); page.wait_for_timeout(600)
         page.screenshot(path=str(out / "09-mods-rage-theme-1180x790.png"))
         results.append({"shot": "09-mods-rage-theme-1180x790.png", "state": page.evaluate("() => ({ theme: document.documentElement.dataset.theme, active: (document.querySelector('.view.active') || {}).id })")})
+        page.locator('.nav-btn[data-view="library"]').click(); page.wait_for_timeout(550)
+        page.screenshot(path=str(out / "10-library-1180x790.png"))
+        results.append({"shot": "10-library-1180x790.png", "state": page.evaluate("() => ({ active: (document.querySelector('.view.active') || {}).id, cards: document.querySelectorAll('#libraryList .library-card').length, summary: document.getElementById('librarySummary').textContent })")})
         browser.close()
     (out / "preview-report.json").write_text(json.dumps({"results": results, "errors": errors}, ensure_ascii=False, indent=2), encoding="utf-8")
     server.shutdown()
     print("errors:", errors)
-    bad = [r for r in results if r.get("state", {}).get("countOn") not in (None, "8") or (r["shot"].startswith("01-") and r["state"].get("detailTitle") != "增强武器信息") or (r["shot"].startswith("06-") and (r["state"].get("cards") != 6 or r["state"].get("tracked") != 2)) or (r["shot"].startswith("07-") and (not r["state"].get("modal") or r["state"].get("files") != 3)) or (r["shot"].startswith("08-") and (r["state"].get("theme") != "rage" or r["state"].get("active") != 1 or r["state"].get("stored") != "rage")) or (r["shot"].startswith("09-") and (r["state"].get("theme") != "rage" or r["state"].get("active") != "view-mods"))]
+    bad = [r for r in results if r.get("state", {}).get("countOn") not in (None, "8") or (r["shot"].startswith("01-") and r["state"].get("detailTitle") != "增强武器信息") or (r["shot"].startswith("06-") and (r["state"].get("cards") != 6 or r["state"].get("tracked") != 2)) or (r["shot"].startswith("07-") and (not r["state"].get("modal") or r["state"].get("files") != 3)) or (r["shot"].startswith("08-") and (r["state"].get("theme") != "rage" or r["state"].get("active") != 1 or r["state"].get("stored") != "rage")) or (r["shot"].startswith("09-") and (r["state"].get("theme") != "rage" or r["state"].get("active") != "view-mods")) or (r["shot"].startswith("10-") and (r["state"].get("active") != "view-library" or r["state"].get("cards") != 2))]
     if bad or errors:
         print("BAD", json.dumps(bad, ensure_ascii=False)); return 1
     print("OK", len(results), "screenshots")
