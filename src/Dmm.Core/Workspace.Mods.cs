@@ -256,66 +256,81 @@ public sealed partial class Workspace
         }
     });
 
-    public Dictionary<string, string> LoadNotes()
-    {
-        try
-        {
-            if (!File.Exists(Paths.NotesFile)) return new Dictionary<string, string>(StringComparer.Ordinal);
-            var raw = StripBom(File.ReadAllText(Paths.NotesFile, Encoding.UTF8));
-            return JsonDefaults.FromJson<Dictionary<string, string>>(raw) ?? new(StringComparer.Ordinal);
-        }
-        catch { return new Dictionary<string, string>(StringComparer.Ordinal); }
-    }
+    private static string CleanNoteText(string? note) =>
+        Regex.Replace((note ?? "").Trim(), @"[\r\n\t]+", " ").Trim();
 
-    public void SaveNotes(Dictionary<string, string> notes)
+    private static LoadOrderEntry WithAnnotation(LoadOrderEntry e, string note)
     {
-        var tmp = Paths.NotesFile + ".tmp";
-        File.WriteAllText(tmp, JsonDefaults.ToJson(notes), new UTF8Encoding(false));
-        File.Move(tmp, Paths.NotesFile, true);
-    }
-
-    public bool SetNote(string name, string note)
-    {
-        var notes = LoadNotes();
-        var clean = (note ?? "").Trim();
-        if (clean.Length == 0) notes.Remove(name); else notes[name] = clean;
-        SaveNotes(notes);
-        return true;
+        var clean = CleanNoteText(note);
+        e.Annotation = clean;
+        e.Raw = (e.Kind == "mod" ? e.Name : "--" + e.Name) + (clean.Length > 0 ? "    " + clean : "");
+        return e;
     }
 
     /// <summary>
-    /// 把清单行尾的整合包注释并入「我的备注」，并从加载清单对应行移除该注释（启用/停用状态、顺序与独立注释不变）。
-    /// 两边文本有包含关系时只保留较完整的一份，避免重复；写清单前照常自动备份。
+    /// 唯一备注模型：备注就是加载清单里 mod 名后面的行尾说明（启用行为 `ModName    备注`，停用行为 `--ModName    备注`）。
+    /// 不再维护 notes.json 个人备注。编辑备注只改对应行的说明，启停状态、顺序、其它行与独立注释不变；不在清单中的已安装 mod 会写入一条停用行以承载备注。
     /// </summary>
-    public object MergePackNote(string name) => WithWriteGuard<object>(() =>
+    public object SetModNote(string name, string? note) => WithWriteGuard<object>(() =>
     {
         lock (_gate)
         {
             var key = (name ?? "").Trim();
             if (key.Length == 0) return new { ok = false, error = "缺少模组名" };
+            var clean = CleanNoteText(note);
             var entries = NormalizeEntries(ReadLoadOrder());
             var targets = entries.Where(e => e.IsModLike && e.Name == key).ToList();
-            var packNote = targets.Select(e => e.Annotation).FirstOrDefault(a => !string.IsNullOrWhiteSpace(a))?.Trim() ?? "";
-            if (packNote.Length == 0) return new { ok = false, error = "当前模组没有整合包注释" };
-            var notes = LoadNotes();
-            notes.TryGetValue(key, out var personal);
-            personal = (personal ?? "").Trim();
-            string merged;
-            if (personal.Length == 0) merged = packNote;
-            else if (personal == packNote || personal.Contains(packNote, StringComparison.Ordinal)) merged = personal;
-            else if (packNote.Contains(personal, StringComparison.Ordinal)) merged = packNote;
-            else merged = packNote + "；" + personal;
-            notes[key] = merged;
-            SaveNotes(notes);
-            foreach (var e in targets)
+            if (targets.Count == 0)
             {
-                e.Annotation = "";
-                e.Raw = e.Kind == "mod" ? e.Name : "--" + e.Name;
+                if (clean.Length == 0) return new { ok = true, name = key, note = "", message = "备注已清空" };
+                if (!KnownModNames().Contains(key, StringComparer.Ordinal)) return new { ok = false, error = "找不到该模组" };
+                entries.Add(WithAnnotation(new LoadOrderEntry { Kind = "disabled", Name = key }, clean));
+                WriteLoadOrder(entries);
+                return new { ok = true, name = key, note = clean, message = "备注已保存" };
             }
+            foreach (var e in targets) WithAnnotation(e, clean);
             WriteLoadOrder(entries);
-            return new { ok = true, name = key, note = merged, message = "已将整合包注释合并到我的备注" };
+            return new { ok = true, name = key, note = clean, message = clean.Length > 0 ? "备注已保存" : "备注已清空" };
         }
     });
+
+    /// <summary>
+    /// 兼容旧版本：旧版把「我的备注」单独存在 notes.json。首次加载到有效游戏目录时，把旧备注迁移到清单行尾备注（备注为空的行才采用旧值；已有备注保持原样），
+    /// 然后把旧文件改名为 notes.json.migrated.bak，之后不再读写它。
+    /// </summary>
+    private void MigrateLegacyPersonalNotes()
+    {
+        try
+        {
+            var legacyFile = Paths.LegacyNotesFile;
+            if (!File.Exists(legacyFile) || !Directory.Exists(ModsDir)) return;
+            var raw = StripBom(File.ReadAllText(legacyFile, Encoding.UTF8));
+            var legacy = JsonDefaults.FromJson<Dictionary<string, string>>(raw) ?? new Dictionary<string, string>(StringComparer.Ordinal);
+            var entries = NormalizeEntries(ReadLoadOrder());
+            var known = KnownModNames().ToHashSet(StringComparer.Ordinal);
+            var changed = false;
+            foreach (var kv in legacy)
+            {
+                var name = (kv.Key ?? "").Trim();
+                var note = CleanNoteText(kv.Value);
+                if (name.Length == 0 || note.Length == 0) continue;
+                var targets = entries.Where(e => e.IsModLike && e.Name == name).ToList();
+                if (targets.Count == 0)
+                {
+                    if (!known.Contains(name)) continue;
+                    entries.Add(WithAnnotation(new LoadOrderEntry { Kind = "disabled", Name = name }, note));
+                    changed = true;
+                    continue;
+                }
+                foreach (var e in targets)
+                    if (string.IsNullOrWhiteSpace(e.Annotation)) { WithAnnotation(e, note); changed = true; }
+            }
+            if (changed) WriteLoadOrder(entries);
+            var backupName = legacyFile + ".migrated.bak";
+            File.Move(legacyFile, backupName, true);
+        }
+        catch { /* 迁移失败不阻止启动；旧文件保留 */ }
+    }
 
     private static string CleanDisplayName(string s)
     {
@@ -384,7 +399,6 @@ public sealed partial class Workspace
         var enabled = EnabledNames(entries);
         var enabledSet = new HashSet<string>(enabled, StringComparer.Ordinal);
         var annotations = AnnotationByName(entries);
-        var notes = LoadNotes();
         var result = new List<ModInfo>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         if (Directory.Exists(ModsDir))
@@ -445,8 +459,7 @@ public sealed partial class Workspace
                 result.Add(new ModInfo
                 {
                     Name = name, DisplayName = locName, Version = version, Author = author,
-                    Note = notes.TryGetValue(name, out var n) ? n : "",
-                    PackNote = annotations.TryGetValue(name, out var pn) ? pn : "",
+                    Note = annotations.TryGetValue(name, out var pn) ? pn : "",
                     Description = locDesc.Length > 0 ? locDesc : infoDesc,
                     Enabled = enabledSet.Contains(name), Order = orderIdx >= 0 ? orderIdx + 1 : null,
                     Missing = false, Dependencies = deps, RequiredDependencies = required, SelfAfter = selfAfter, SelfBefore = selfBefore,
@@ -457,7 +470,7 @@ public sealed partial class Workspace
         {
             var name = enabled[i];
             if (seen.Contains(name)) continue;
-            result.Add(new ModInfo { Name = name, Enabled = true, Order = i + 1, Missing = true, PackNote = annotations.TryGetValue(name, out var pn) ? pn : "" });
+            result.Add(new ModInfo { Name = name, Enabled = true, Order = i + 1, Missing = true, Note = annotations.TryGetValue(name, out var pn) ? pn : "" });
         }
         return result.OrderBy(m => m.Enabled ? 0 : 1).ThenBy(m => m.Enabled ? m.Order ?? int.MaxValue : 0).ThenBy(m => m.Name, StringComparer.OrdinalIgnoreCase).ToList();
     }
@@ -469,7 +482,7 @@ public sealed partial class Workspace
         if (!Directory.Exists(dir)) return new { ok = false, error = "mod 不存在" };
         var (_, desc) = ReadLocale(dir);
         var note = AnnotationByName(ReadLoadOrder()).TryGetValue(safe, out var pn) ? pn : "";
-        return new { ok = true, name = safe, description = desc, packNote = note };
+        return new { ok = true, name = safe, description = desc, note };
     }
 
     public List<ProfileInfo> GetProfiles()

@@ -275,10 +275,16 @@ public sealed partial class Workspace
                         exportedMods.Add(n);
                     }
                 }
-                // 写出的清单只包含启用的 mod（干净版），独立说明/停用行不进入导出清单
+                // 导出的清单包含启用的 mod，并保留唯一备注模型里的行尾备注；停用行与独立说明不进入导出清单
                 var list = mode == "list" ? enabled : exportedMods.Where(enabled.Contains).ToList();
+                var noteByName = entries.Where(e => e.IsEnabled).GroupBy(e => e.Name, StringComparer.Ordinal)
+                    .ToDictionary(g => g.Key, g => (g.First().Annotation ?? "").Trim(), StringComparer.Ordinal);
                 var sb = new StringBuilder("-- DMM Tauri 导出清单\n");
-                foreach (var n in list) sb.AppendLine(n);
+                foreach (var n in list)
+                {
+                    var nt = noteByName.TryGetValue(n, out var v) ? v : "";
+                    sb.AppendLine(nt.Length > 0 ? n + "    " + nt : n);
+                }
                 var entry = zip.CreateEntry("mod_load_order.txt", CompressionLevel.Optimal);
                 using var sw = new StreamWriter(entry.Open(), new UTF8Encoding(false));
                 sw.Write(sb.ToString());

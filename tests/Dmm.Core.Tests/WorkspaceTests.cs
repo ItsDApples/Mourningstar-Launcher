@@ -46,7 +46,6 @@ public sealed class WorkspaceTests : IDisposable
     [Fact]
     public void Scan_ReadsMetadataNotesAndLongestNames()
     {
-        _ws.SetNote("Alpha", "我的备注");
         var mods = _ws.ScanMods();
         var alpha = Assert.Single(mods, m => m.Name == "Alpha");
         Assert.True(alpha.Enabled);
@@ -55,8 +54,7 @@ public sealed class WorkspaceTests : IDisposable
         Assert.Equal("Alpha description", alpha.Description);
         Assert.Equal("1.2.3", alpha.Version);
         Assert.Equal("Tester", alpha.Author);
-        Assert.Equal("我的备注", alpha.Note);
-        Assert.Equal("团队包注释", alpha.PackNote);
+        Assert.Equal("团队包注释", alpha.Note);
         Assert.Contains("lib_x", alpha.Dependencies);
         Assert.DoesNotContain(alpha.Dependencies, d => d.Contains('/'));
         var spaced = Assert.Single(mods, m => m.Name == "A La Mode");
@@ -247,36 +245,71 @@ public sealed class WorkspaceTests : IDisposable
     }
 
     [Fact]
-    public void MergePackNote_AppendsToPersonalNoteAndClearsLineAnnotation()
+    public void SetModNote_WritesLineAnnotationAndPreservesEverythingElse()
     {
-        _ws.SetNote("Alpha", "我的备注");
-        var json = JsonDefaults.ToJson(_ws.MergePackNote("Alpha"));
+        var json = JsonDefaults.ToJson(_ws.SetModNote("Alpha", "新备注"));
         Assert.Contains("\"ok\": true", json);
-        Assert.Contains("团队包注释；我的备注", json);
         var alpha = _ws.ScanMods().Single(m => m.Name == "Alpha");
-        Assert.Equal("团队包注释；我的备注", alpha.Note);
-        Assert.Equal("", alpha.PackNote);
+        Assert.True(alpha.Enabled);
+        Assert.Equal("新备注", alpha.Note);
         var raw = _ws.RawLoadOrder();
+        Assert.Contains("Alpha    新备注", raw);
         Assert.DoesNotContain("团队包注释", raw);
         Assert.Contains("-- 独立注释", raw);
         Assert.Contains("--A La Mode", raw);
-        Assert.Contains("Alpha", raw);
-        // 合并后再次保存顺序/启停不会丢失个人备注
-        _ws.SetLoadOrder(new List<string> { "Beta" });
-        Assert.Equal("团队包注释；我的备注", _ws.ScanMods().Single(m => m.Name == "Alpha").Note);
-        var again = JsonDefaults.ToJson(_ws.MergePackNote("Alpha"));
-        Assert.Contains("\"ok\": false", again);
-        Assert.Contains("没有整合包注释", again);
+        // 停用状态的行也可以备注，且保持停用
+        _ws.SetModNote("A La Mode", "带空格备注");
+        var spaced = _ws.ScanMods().Single(m => m.Name == "A La Mode");
+        Assert.False(spaced.Enabled);
+        Assert.Equal("带空格备注", spaced.Note);
+        Assert.Contains("--A La Mode    带空格备注", _ws.RawLoadOrder());
+        // 不在清单中的已安装 mod：写入停用行承载备注
+        _ws.SetModNote("Beta", "仅备注");
+        var beta = _ws.ScanMods().Single(m => m.Name == "Beta");
+        Assert.False(beta.Enabled);
+        Assert.Equal("仅备注", beta.Note);
+        Assert.Contains("--Beta    仅备注", _ws.RawLoadOrder());
+        // 启用、排序后备注仍然留在对应行
+        _ws.SetLoadOrder(new List<string> { "Beta", "Alpha" });
+        var mods = _ws.ScanMods();
+        Assert.Equal("仅备注", mods.Single(m => m.Name == "Beta").Note);
+        Assert.Equal("新备注", mods.Single(m => m.Name == "Alpha").Note);
+        Assert.Equal("带空格备注", mods.Single(m => m.Name == "A La Mode").Note);
+        Assert.True(mods.Single(m => m.Name == "Beta").Enabled);
+        Assert.Contains("Beta    仅备注", _ws.RawLoadOrder());
+        // 清空备注只移除行尾说明，不动启停状态
+        _ws.SetModNote("Alpha", "");
+        Assert.Equal("", _ws.ScanMods().Single(m => m.Name == "Alpha").Note);
+        Assert.True(_ws.ScanMods().Single(m => m.Name == "Alpha").Enabled);
+        Assert.DoesNotContain("Alpha    新备注", _ws.RawLoadOrder());
     }
 
     [Fact]
-    public void MergePackNote_DeduplicatesWhenNotesAlreadyContainPackNote()
+    public void LegacyPersonalNotes_MigrateIntoLineAnnotationsOnce()
     {
-        _ws.SetNote("Alpha", "前缀 · 团队包注释");
-        var json = JsonDefaults.ToJson(_ws.MergePackNote("Alpha"));
-        Assert.Contains("\"ok\": true", json);
-        var alpha = _ws.ScanMods().Single(m => m.Name == "Alpha");
-        Assert.Equal("前缀 · 团队包注释", alpha.Note);
-        Assert.Equal("", alpha.PackNote);
+        _ws.SetModNote("Alpha", "");
+        var legacyPath = Path.Combine(_data, "notes.json");
+        var legacy = new Dictionary<string, string> { ["Alpha"] = "旧个人备注", ["Beta"] = "Beta备注", ["Ghost"] = "不存在" };
+        File.WriteAllText(legacyPath, JsonDefaults.ToJson(legacy), new UTF8Encoding(false));
+        var ws2 = new Workspace(_data);
+        var mods = ws2.ScanMods();
+        var alpha = mods.Single(m => m.Name == "Alpha");
+        Assert.Equal("旧个人备注", alpha.Note);
+        Assert.True(alpha.Enabled);
+        var beta = mods.Single(m => m.Name == "Beta");
+        Assert.Equal("Beta备注", beta.Note);
+        Assert.False(beta.Enabled);
+        Assert.DoesNotContain(mods, m => m.Name == "Ghost");
+        var raw = ws2.RawLoadOrder();
+        Assert.Contains("Alpha    旧个人备注", raw);
+        Assert.Contains("--Beta    Beta备注", raw);
+        Assert.Contains("-- 独立注释", raw);
+        Assert.False(File.Exists(legacyPath));
+        Assert.True(File.Exists(legacyPath + ".migrated.bak"));
+        // 已有行尾备注不被旧 notes.json 覆盖，旧文件同样归档
+        File.WriteAllText(legacyPath, JsonDefaults.ToJson(new Dictionary<string, string> { ["Alpha"] = "不应覆盖" }), new UTF8Encoding(false));
+        var ws3 = new Workspace(_data);
+        Assert.Equal("旧个人备注", ws3.ScanMods().Single(m => m.Name == "Alpha").Note);
+        Assert.False(File.Exists(legacyPath));
     }
 }

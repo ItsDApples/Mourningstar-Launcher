@@ -3,22 +3,22 @@
   const calls = [];
   window.__PREVIEW_CALLS__ = calls;
   const M = (name, displayName, version, author, enabled, order, extra) => Object.assign({
-    name, displayName, version, author, note: '', packNote: '', description: '',
+    name, displayName, version, author, note: '', description: '',
     enabled, order, missing: false, dependencies: [],
   }, extra || {});
   const mods = [
-    M('NumericUI', '数值界面增强', '3.8.2', 'Krauz', true, 1, { note: '已按习惯调整血条显示', packNote: '战术界面 · 夜战专用', description: '把最需要的信息放在眼前：弹药、生命、冷却与状态一目了然。' }),
+    M('NumericUI', '数值界面增强', '3.8.2', 'Krauz', true, 1, { note: '战术界面 · 夜战专用 · 已按习惯调整血条显示', description: '把最需要的信息放在眼前：弹药、生命、冷却与状态一目了然。' }),
     M('Enhanced Weapon Info', '增强武器信息', '2.4.1', 'Ash', true, 2, { description: '为特提恩的行动提供更完整的武器数据面板。\n\n本条目为预览演示数据。' }),
     M('Scoreboard', '战绩面板', '4.1.0', 'kenton', true, 3, {}),
     M('Buff HUD Improvements', '增益栏优化', '1.9.6', 'Vek', true, 4, {}),
-    M('Healthbars', '敌人血条', '1.7.2', 'Fightkana', true, 5, { packNote: '战术界面 · 夜战专用' }),
+    M('Healthbars', '敌人血条', '1.7.2', 'Fightkana', true, 5, { note: '战术界面 · 夜战专用' }),
     M('Spidey Sense', '蜘蛛感应', '1.6.3', 'Lukas', true, 6, {}),
     M('Crosshair HUD', '准星界面', '1.4.8', 'Vex', true, 7, {}),
     M('Hub Hotkeys', '枢纽热键', '1.11.0', 'Mol', true, 8, {}),
     M('Tertium Explorer', '探索特提恩', '0.9.4', 'Nyx', false, null, {}),
     M('Stimms Pickup Icon', '药剂拾取图标', '1.2.0', 'Krauz', false, null, {}),
     M('ChatBlock', '聊天时格挡', '1.5.1', 'Wobin', false, null, {}),
-    M('Ration Pack Pickups', '口粮包拾取提示', '1.0.7', 'Reg', false, null, { packNote: '夜战整合包 v4 · 让队友快速找到补给' }),
+    M('Ration Pack Pickups', '口粮包拾取提示', '1.0.7', 'Reg', false, null, { note: '夜战整合包 v4 · 让队友快速找到补给' }),
     M('BetterBots', '更聪明的队友', '2.1.4', 'Grimal', false, null, {}),
     M('AutoLoot', '自动拾取', '1.3.0', 'Krauz', false, null, {}),
     M('KeepSwinging', '连续轻击', '1.2.1', 'Wobin', false, null, {}),

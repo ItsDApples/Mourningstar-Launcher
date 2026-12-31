@@ -32,7 +32,6 @@ public sealed class ModInfo
     public string Version { get; set; } = "";
     public string Author { get; set; } = "";
     public string Note { get; set; } = "";
-    public string PackNote { get; set; } = "";
     public string Description { get; set; } = "";
     public bool Enabled { get; set; }
     public int? Order { get; set; }
@@ -117,7 +116,7 @@ public sealed class WorkspacePaths
 {
     public string DataDir { get; }
     public string ConfigFile => Path.Combine(DataDir, "config.json");
-    public string NotesFile => Path.Combine(DataDir, "notes.json");
+    public string LegacyNotesFile => Path.Combine(DataDir, "notes.json");
     public string ProfilesDir => Path.Combine(DataDir, "profiles");
     public string BackupsDir => Path.Combine(DataDir, "backups");
     public string ExportsDir => Path.Combine(DataDir, "exports");

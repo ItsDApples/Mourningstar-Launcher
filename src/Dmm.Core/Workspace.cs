@@ -26,6 +26,7 @@ public sealed partial class Workspace
         Directory.CreateDirectory(Paths.ExportsDir);
         PayloadDir = payloadDir ?? Environment.GetEnvironmentVariable("DMM_DMF_PAYLOAD");
         Config = ReadConfig();
+        MigrateLegacyPersonalNotes();
     }
 
     private AppConfig ReadConfig()
@@ -85,6 +86,7 @@ public sealed partial class Workspace
         if (!IsValidGameDir(path)) return false;
         Config.GameDir = Path.GetFullPath(path);
         SaveConfig();
+        MigrateLegacyPersonalNotes();
         return true;
     }
 

@@ -31,7 +31,7 @@ Tauri 2 原生后端是 Rust；本仓库按需求把 **Tauri 2 用作桌面壳**
 
 - 所有写操作经 `WithWriteGuard` 检查游戏是否运行；运行中直接抛错，HTTP/RPC 层返回 `ok:false`。
 - 清单写入前自动生成 `backups/mod_load_order.<时间>.bak`，最多保留 20 份。
-- 配置与笔记通过临时文件 + `File.Move(overwrite)` 原子替换。
+- 配置通过临时文件 + `File.Move(overwrite)` 原子替换；备注不再单独存文件，而是加载清单的行尾说明（唯一备注模型），写入前自动备份原清单。
 - 删除 mod 不是硬删除：移动到 `backups/removed_<时间>/<名称>` 可找回。
 - 解压时任何条目解析后的绝对路径必须位于临时目录内，否则拒绝。
 
@@ -41,9 +41,9 @@ Tauri 2 原生后端是 Rust；本仓库按需求把 **Tauri 2 用作桌面壳**
 
 ```text
 ModName                    启用
-ModName    整合包说明        启用 + 行尾注释
+ModName    备注              启用 + 行尾说明
 --ModName                  停用（原位保留）
---ModName  说明             停用 + 注释
+--ModName  备注             停用 + 行尾说明
 -- 独立说明                 普通注释
 ```
 

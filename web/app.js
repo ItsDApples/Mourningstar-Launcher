@@ -276,12 +276,12 @@
   function rowHtml(m, side, order) {
     const shown = m.displayName || m.name;
     const sub = m.displayName && m.displayName !== m.name ? m.name : '';
-    const noteText = [m.packNote, m.note].filter(Boolean).join(' · ');
+    const noteText = m.note || '';
     return `<div class="mod-row ${m.missing ? 'missing' : ''} ${state.selected === m.name ? 'selected' : ''}" draggable="true" data-name="${esc(m.name)}" data-side="${side}" title="${esc(shown)}">
       ${side === 'on' ? `<span class="ord">#${order}</span>` : '<span class="drag-dots">⋮⋮</span>'}
       <div class="mod-text">
         <span class="nm">${esc(shown)}</span>
-        ${sub ? `<span class="sub">${esc(sub)}</span>` : (m.author && !m.packNote ? `<span class="sub">${esc(m.author)}${m.version ? ' · v' + esc(m.version) : ''}</span>` : '')}
+        ${sub ? `<span class="sub">${esc(sub)}</span>` : (m.author && !noteText ? `<span class="sub">${esc(m.author)}${m.version ? ' · v' + esc(m.version) : ''}</span>` : '')}
         ${noteText ? `<span class="pack-note" title="${esc(noteText)}">${esc(noteText)}</span>` : ''}
       </div>
       ${depIssuesFor(m.name).some((i) => i.severity === 'error') ? '<span class="badge">依赖</span>' : depIssuesFor(m.name).length ? '<span class="badge warn">依赖</span>' : ''}
@@ -291,7 +291,7 @@
 
   function renderMods() {
     const kw = state.search.trim().toLowerCase();
-    const match = (m) => !kw || [m.name, m.displayName, m.author, m.note, m.packNote].some((x) => String(x || '').toLowerCase().includes(kw));
+    const match = (m) => !kw || [m.name, m.displayName, m.author, m.note].some((x) => String(x || '').toLowerCase().includes(kw));
     const onMods = state.enabledOrder.map((n) => modByName(n)).filter(Boolean).filter(match);
     const onSet = new Set(state.enabledOrder);
     const offMods = state.mods.filter((m) => !onSet.has(m.name)).filter(match);
@@ -411,7 +411,6 @@
         <div class="detail-tags">
           <span class="tag ${on ? 'on' : 'off'}">${on ? '已启用 · 加载 #' + (idx + 1) : '未启用'}</span>
           ${m.missing ? '<span class="tag err">文件夹缺失</span>' : ''}
-          ${m.note ? `<span class="tag">备注：${esc(m.note)}</span>` : ''}
           ${depIssues.map((i) => `<span class="tag ${i.severity === 'error' ? 'err' : ''}" title="${esc(i.message)}">${esc(i.kind === 'missing' ? '缺依赖' : i.kind === 'inactive' ? '依赖未启用' : i.kind === 'cycle' ? '循环依赖' : '加载顺序')}</span>`).join('')}
         </div>
       </div>
@@ -419,9 +418,8 @@
       <div class="kv"><span class="k">作者</span><span class="v">${m.author ? esc(m.author) : '未知'}</span></div>
       <div class="kv"><span class="k">目录</span><span class="v mono">mods\\${esc(m.name)}</span></div>
       ${deps.length ? `<div class="kv"><span class="k">依赖</span><span class="v">${esc(deps.join('、'))}</span></div>` : ''}
-      ${m.packNote ? `<div class="kv"><span class="k">整合包注释</span><span class="v">${esc(m.packNote)}</span></div>` : ''}
       <div class="detail-sec">
-        <label for="noteInput">我的备注（回车保存）</label>
+        <label for="noteInput">备注（回车保存，直接写入加载清单行尾）</label>
         <input id="noteInput" class="detail-note" type="text" maxlength="200" placeholder="点击写一条备注…" value="${esc(m.note || '')}">
       </div>
       <div class="detail-sec">
@@ -430,21 +428,10 @@
       </div>
       <div class="detail-actions">
         <button class="btn small" id="btnToggleDetail">${on ? '停用此模组' : '启用此模组'}</button>
-        ${m.packNote ? '<button class="btn small accent" id="btnMergeNotes" title="把整合包注释并入我的备注，并从加载清单行移除该注释">合并整合包注释到我的备注</button>' : ''}
         <button class="btn small" id="btnOpenModsFolder">打开 mods 目录</button>
       </div>`;
     $('btnToggleDetail').onclick = () => toggleLocal(m.name);
     $('btnOpenModsFolder').onclick = () => rpc('open_folder', { which: 'mods' }).catch(showErr);
-    if ($('btnMergeNotes')) {
-      $('btnMergeNotes').onclick = async () => {
-        try {
-          const r = await rpc('merge_pack_note', { name: m.name });
-          if (!r.ok) throw new Error(r.error || '合并失败');
-          toast(r.message || '已合并到我的备注', 'ok');
-          await refreshAll(false);
-        } catch (e) { showErr(e); }
-      };
-    }
     const noteInput = $('noteInput');
     noteInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') noteInput.blur(); });
     noteInput.addEventListener('change', async () => {
@@ -452,7 +439,9 @@
       if (val === (m.note || '')) return;
       try {
         const r = await rpc('set_note', { name: m.name, note: val });
-        if (r && r.ok) { m.note = val; toast(val ? '备注已保存' : '备注已清空', 'ok'); renderMods(); }
+        if (!r || !r.ok) throw new Error((r && r.error) || '保存备注失败');
+        toast(val ? '备注已保存' : '备注已清空', 'ok');
+        await refreshAll(false);
       } catch (e) { showErr(e); noteInput.value = m.note || ''; }
     });
   }
@@ -1020,7 +1009,7 @@
       } catch (e) { showErr(e); }
     };
     $('btnRebuild').onclick = async () => {
-      const ok = await modal({ title: '重建加载清单', text: '按磁盘现状重建 mod_load_order.txt：\n· 保留仍然存在的模组的启停状态与整合包注释\n· 移除已不存在的幽灵条目与独立说明/空行\n· 不自动启用磁盘上新出现的 mod\n\n原清单会自动备份。继续？', okText: '重建' });
+      const ok = await modal({ title: '重建加载清单', text: '按磁盘现状重建 mod_load_order.txt：\n· 保留仍然存在的模组的启停状态与行尾备注\n· 移除已不存在的幽灵条目与独立说明/空行\n· 不自动启用磁盘上新出现的 mod\n\n原清单会自动备份。继续？', okText: '重建' });
       if (!ok) return;
       try { const r = await rpc('rebuild_order', { addNew: false, stripComments: true }); if (!r.ok) throw new Error(r.error); toast(`已重建清单：启用 ${r.enabled.length} 个`, 'ok'); await refreshAll(false); }
       catch (e) { showErr(e); }
