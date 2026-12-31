@@ -130,7 +130,7 @@ def main():
         elif shot.startswith("08-") and (st.get("theme") != "rage" or st.get("active") != 1 or st.get("stored") != "rage"): bad.append(r)
         elif shot.startswith("09-") and (st.get("theme") != "rage" or st.get("active") != "view-mods"): bad.append(r)
         elif shot.startswith("10-") and (st.get("active") != "view-library" or st.get("cards") != 2): bad.append(r)
-        elif shot.startswith("11-") and (not st.get("visible") or st.get("count") != 3 or st.get("labels") != ["启用此模组", "收入管理器库", "打开 mod 目录"]): bad.append(r)
+        elif shot.startswith("11-") and (not st.get("visible") or st.get("count") != 3 or st.get("labels") != ["启用此模组", "收入管理器库", "打开 Mod 目录"]): bad.append(r)
         elif shot.startswith("12-") and (not st.get("loginVisible") or not st.get("mainHidden") or st.get("startButton") != "打开 Nexus 登录窗口" or st.get("hasApiKeyInput")): bad.append(r)
         elif shot.startswith("13-") and (not st.get("dialog") or st.get("groups") != 2 or st.get("options") != 6 or st.get("active") != ["list:merge", "folder:merge"]): bad.append(r)
         elif shot.startswith("14-") and (not st.get("enabled") or not st.get("optionsVisible") or st.get("tiles") != 3 or not st.get("hasDeps") or not st.get("hasRebuild") or not st.get("hasSim")): bad.append(r)
