@@ -121,7 +121,7 @@ public sealed partial class Workspace
                     DeleteDirectorySafe(dst);
                 }
                 CopyDirectory(src, dst);
-                return new { ok = true, name = safe, junctionReplaced = wasJunction, message = junctionReplaced ? $"已从管理器库部署 {safe}（原源码联接已替换为副本，旧内容已备份）" : $"已从管理器库部署 {safe}（原版本已备份）" };
+                return new { ok = true, name = safe, junctionReplaced = wasJunction, message = wasJunction ? $"已从管理器库部署 {safe}（原源码联接已替换为副本，旧内容已备份）" : $"已从管理器库部署 {safe}（原版本已备份）" };
             }
             catch (Exception ex) { return new { ok = false, error = "部署失败：" + ex.Message }; }
         }
