@@ -30,7 +30,7 @@ pub async fn nexus_read_cookie(app: AppHandle) -> Result<Value, String> {
     let result = tauri::async_runtime::spawn_blocking(move || -> Result<Option<String>, String> {
         let url = url::Url::parse("https://www.nexusmods.com/").map_err(|e| e.to_string())?;
         let webview = app
-            .get_webview("main")
+            .get_webview_window("main")
             .ok_or_else(|| "主 WebView 不存在".to_string())?;
         let cookies = webview
             .cookies_for_url(url)

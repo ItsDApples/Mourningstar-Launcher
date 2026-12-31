@@ -867,7 +867,7 @@
     return String(n);
   }
   function updateNexusNavBadge() {
-    const badge = $('nexusNavBadge'); const n = (state.nexusState && state.nexusState.updateCount) || 0;
+    const badge = $('nexusNavBadge'); const st = state.nexusState; const n = (st && st.hasSessionCookie && st.updateCount) || 0;
     badge.textContent = String(n); badge.classList.toggle('hidden', n <= 0);
   }
   async function refreshNexusState(showError = false) {
