@@ -22,7 +22,7 @@ public sealed class NexusTests : IDisposable
             var url = request.RequestUri!.ToString();
             Requests.Add(url);
             if (request.Headers.TryGetValues("Cookie", out var cookies)) CookieHeaders.Add(cookies.FirstOrDefault() ?? "");
-            if (request.RequestUri.Host == "cdn.example.test")
+            if (request.RequestUri.Host.EndsWith("nexus-cdn.com", StringComparison.OrdinalIgnoreCase))
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(MakeZip()) });
             if (request.Headers.TryGetValues("apikey", out var keys)) LastApiKey = keys.FirstOrDefault();
             if (url.EndsWith("/v1/users/validate.json"))
@@ -30,7 +30,7 @@ public sealed class NexusTests : IDisposable
             if (url.Contains("/files/777/download_link.json"))
             {
                 if (ForbidLink) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden) { Content = new StringContent("{\"message\":\"Not premium\"}") });
-                return Json("[{\"name\":\"CDN\",\"short_name\":\"cdn\",\"URI\":\"https://cdn.example.test/files/TestModX-2.0.0.zip\"}]");
+                return Json("[{\"name\":\"CDN\",\"short_name\":\"cdn\",\"URI\":\"https://files.nexus-cdn.com/files/TestModX-2.0.0.zip\"}]");
             }
             if (url.StartsWith("https://www.nexusmods.com/warhammer40kdarktide/mods/500?tab=files"))
             {
@@ -41,7 +41,7 @@ public sealed class NexusTests : IDisposable
             {
                 if (WebSessionFails || request.Headers.GetValues("Cookie").All(c => !c.Contains("nexusmods_session=")))
                     return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden) { Content = new StringContent("forbidden") });
-                return Json("{\"url\":\"https://cdn.example.test/files/TestModX-2.0.0.zip\"}");
+                return Json("{\"url\":\"https://files.nexus-cdn.com/files/TestModX-2.0.0.zip\"}");
             }
             if (url.EndsWith("/v2/graphql"))
             {
