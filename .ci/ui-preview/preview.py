@@ -91,7 +91,7 @@ def main():
         results.append({"shot": "10-library-1180x790.png", "state": page.evaluate("() => ({ active: (document.querySelector('.view.active') || {}).id, cards: document.querySelectorAll('#libraryList .library-card').length, summary: document.getElementById('librarySummary').textContent })")})
         # Mod row right-click custom menu (3 actions, native browser menu suppressed)
         page.locator('.nav-btn[data-view="mods"]').click(); page.wait_for_timeout(450)
-        page.locator('.mod-row[data-name="BetterBots"]').first.click(button="right"); page.wait_for_timeout(350)
+        page.locator('.mod-row[data-name="AutoLoot"]').first.click(button="right"); page.wait_for_timeout(350)
         page.screenshot(path=str(out / "11-context-menu-1180x790.png"))
         results.append({"shot": "11-context-menu-1180x790.png", "state": page.evaluate("() => ({ visible: !document.getElementById('modContextMenu').classList.contains('hidden'), count: document.querySelectorAll('#modContextMenu button').length, labels: Array.from(document.querySelectorAll('#modContextMenu button span')).map(x => x.textContent) })")})
         browser.close()
