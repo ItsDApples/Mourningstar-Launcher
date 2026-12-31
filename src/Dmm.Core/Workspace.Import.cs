@@ -295,8 +295,8 @@ public sealed partial class Workspace
             {
                 if (File.Exists(packOrderFile))
                 {
-                    var outEntries = NormalizeEntries(packEntries).Where(e => !e.IsModLike || e.Name == "dmf" || e.Name == "base" || packNames.Contains(e.Name, StringComparer.Ordinal)).ToList();
-                    WriteLoadOrder(outEntries);
+                    // 清单「替换」严格采用包内清单本身：保留其中的所有模组条目、启停状态、行尾备注与独立注释（即使某条目未随包附带目录，也会由警告提示）。
+                    WriteLoadOrder(NormalizeEntries(packEntries));
                 }
                 else
                 {
