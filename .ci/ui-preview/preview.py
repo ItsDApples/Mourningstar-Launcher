@@ -110,7 +110,21 @@ def main():
     (out / "preview-report.json").write_text(json.dumps({"results": results, "errors": errors}, ensure_ascii=False, indent=2), encoding="utf-8")
     server.shutdown()
     print("errors:", errors)
-    bad = [r for r in results if r.get("state", {}).get("countOn") not in (None, "8") or (r["shot"].startswith("01-") and r["state"].get("detailTitle") != "增强武器信息") or (r["shot"].startswith("06-") and (r["state"].get("cards") != 6 or r["state"].get("tracked") != 2)) or (r["shot"].startswith("07-") and (not r["state"].get("modal") or r["state"].get("files") != 3)) or (r["shot"].startswith("08-") and (r["state"].get("theme") != "rage" or r["state"].get("active") != 1 or r["state"].get("stored") != "rage")) or (r["shot"].startswith("09-") and (r["state"].get("theme") != "rage" or r["state"].get("active") != "view-mods")) or (r["shot"].startswith("10-") and (r["state"].get("active") != "view-library" or r["state"].get("cards") != 2)) or (r["shot"].startswith("11-") and (not r["state"].get("visible") or r["state"].get("count") != 3 or r["state"].get("labels") != ["启用此模组", "收入管理器库", "打开 mod 目录"])) or (r["shot"].startswith("12-") and (not r["state"].get("loginVisible") or not r["state"].get("mainHidden") or r["state"].get("startButton") != "打开 Nexus 登录窗口" or r["state"].get("hasApiKeyInput")) or (r["shot"].startswith("13-") and (not r["state"].get("dialog") or r["state"].get("groups") != 2 or r["state"].get("options") != 6 or r["state"].get("active") != ["list:merge", "folder:merge"]))]
+    bad = []
+    for r in results:
+        shot = r["shot"]
+        st = r.get("state", {})
+        if st.get("countOn") not in (None, "8"):
+            bad.append(r); continue
+        if shot.startswith("01-") and st.get("detailTitle") != "增强武器信息": bad.append(r)
+        elif shot.startswith("06-") and (st.get("cards") != 6 or st.get("tracked") != 2): bad.append(r)
+        elif shot.startswith("07-") and (not st.get("modal") or st.get("files") != 3): bad.append(r)
+        elif shot.startswith("08-") and (st.get("theme") != "rage" or st.get("active") != 1 or st.get("stored") != "rage"): bad.append(r)
+        elif shot.startswith("09-") and (st.get("theme") != "rage" or st.get("active") != "view-mods"): bad.append(r)
+        elif shot.startswith("10-") and (st.get("active") != "view-library" or st.get("cards") != 2): bad.append(r)
+        elif shot.startswith("11-") and (not st.get("visible") or st.get("count") != 3 or st.get("labels") != ["启用此模组", "收入管理器库", "打开 mod 目录"]): bad.append(r)
+        elif shot.startswith("12-") and (not st.get("loginVisible") or not st.get("mainHidden") or st.get("startButton") != "打开 Nexus 登录窗口" or st.get("hasApiKeyInput")): bad.append(r)
+        elif shot.startswith("13-") and (not st.get("dialog") or st.get("groups") != 2 or st.get("options") != 6 or st.get("active") != ["list:merge", "folder:merge"]): bad.append(r)
     if bad or errors:
         print("BAD", json.dumps(bad, ensure_ascii=False)); return 1
     print("OK", len(results), "screenshots")
