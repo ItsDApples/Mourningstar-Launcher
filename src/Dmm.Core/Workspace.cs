@@ -27,6 +27,7 @@ public sealed partial class Workspace
         PayloadDir = payloadDir ?? Environment.GetEnvironmentVariable("DMM_DMF_PAYLOAD");
         Config = ReadConfig();
         MigrateLegacyPersonalNotes();
+        RemoveLegacyNexusKey();
     }
 
     private AppConfig ReadConfig()

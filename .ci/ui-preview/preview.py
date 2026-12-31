@@ -95,16 +95,16 @@ def main():
         page.screenshot(path=str(out / "11-context-menu-1180x790.png"))
         results.append({"shot": "11-context-menu-1180x790.png", "state": page.evaluate("() => ({ visible: !document.getElementById('modContextMenu').classList.contains('hidden'), count: document.querySelectorAll('#modContextMenu button').length, labels: Array.from(document.querySelectorAll('#modContextMenu button span')).map(x => x.textContent) })")})
         page.keyboard.press("Escape"); page.wait_for_timeout(150)
-        # Nexus web-session direct-link settings panel
+        # Logged-out login box (own WebView2 login window; no API key/manual cookie UI)
+        page.evaluate("window.__PREVIEW_SET_LOGGED_IN__(false)")
         page.locator('.nav-btn[data-view="nexus"]').click(); page.wait_for_timeout(650)
-        page.locator('#btnNexusCookieToggle').click(); page.wait_for_timeout(350)
-        page.screenshot(path=str(out / "12-nexus-web-session-1180x790.png"))
-        results.append({"shot": "12-nexus-web-session-1180x790.png", "state": page.evaluate("() => ({ panelVisible: !document.getElementById('nexusCookiePanel').classList.contains('hidden'), status: document.getElementById('nexusCookieStatus').textContent, button: document.getElementById('btnNexusCookieToggle').textContent })")})
+        page.screenshot(path=str(out / "12-nexus-login-1180x790.png"))
+        results.append({"shot": "12-nexus-login-1180x790.png", "state": page.evaluate("() => ({ loginVisible: !document.getElementById('nexusLoginBox').classList.contains('hidden'), mainHidden: document.getElementById('nexusMain').classList.contains('hidden'), startButton: document.getElementById('btnNexusLoginStart').textContent, hasApiKeyInput: !!document.getElementById('nexusKeyInput') })")})
         browser.close()
     (out / "preview-report.json").write_text(json.dumps({"results": results, "errors": errors}, ensure_ascii=False, indent=2), encoding="utf-8")
     server.shutdown()
     print("errors:", errors)
-    bad = [r for r in results if r.get("state", {}).get("countOn") not in (None, "8") or (r["shot"].startswith("01-") and r["state"].get("detailTitle") != "增强武器信息") or (r["shot"].startswith("06-") and (r["state"].get("cards") != 6 or r["state"].get("tracked") != 2)) or (r["shot"].startswith("07-") and (not r["state"].get("modal") or r["state"].get("files") != 3)) or (r["shot"].startswith("08-") and (r["state"].get("theme") != "rage" or r["state"].get("active") != 1 or r["state"].get("stored") != "rage")) or (r["shot"].startswith("09-") and (r["state"].get("theme") != "rage" or r["state"].get("active") != "view-mods")) or (r["shot"].startswith("10-") and (r["state"].get("active") != "view-library" or r["state"].get("cards") != 2)) or (r["shot"].startswith("11-") and (not r["state"].get("visible") or r["state"].get("count") != 3 or r["state"].get("labels") != ["启用此模组", "收入管理器库", "打开 mod 目录"])) or (r["shot"].startswith("12-") and (not r["state"].get("panelVisible") or r["state"].get("button") != "网页直链 · 已配置" or "已加密保存" not in (r["state"].get("status") or "")))]
+    bad = [r for r in results if r.get("state", {}).get("countOn") not in (None, "8") or (r["shot"].startswith("01-") and r["state"].get("detailTitle") != "增强武器信息") or (r["shot"].startswith("06-") and (r["state"].get("cards") != 6 or r["state"].get("tracked") != 2)) or (r["shot"].startswith("07-") and (not r["state"].get("modal") or r["state"].get("files") != 3)) or (r["shot"].startswith("08-") and (r["state"].get("theme") != "rage" or r["state"].get("active") != 1 or r["state"].get("stored") != "rage")) or (r["shot"].startswith("09-") and (r["state"].get("theme") != "rage" or r["state"].get("active") != "view-mods")) or (r["shot"].startswith("10-") and (r["state"].get("active") != "view-library" or r["state"].get("cards") != 2)) or (r["shot"].startswith("11-") and (not r["state"].get("visible") or r["state"].get("count") != 3 or r["state"].get("labels") != ["启用此模组", "收入管理器库", "打开 mod 目录"])) or (r["shot"].startswith("12-") and (not r["state"].get("loginVisible") or not r["state"].get("mainHidden") or r["state"].get("startButton") != "打开 Nexus 登录窗口" or r["state"].get("hasApiKeyInput")))]
     if bad or errors:
         print("BAD", json.dumps(bad, ensure_ascii=False)); return 1
     print("OK", len(results), "screenshots")

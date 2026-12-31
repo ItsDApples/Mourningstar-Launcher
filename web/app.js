@@ -26,6 +26,10 @@
         return path ? { ok: true, path } : { ok: false, cancelled: true };
       } catch (e) { throw new Error(e && e.message ? e.message : String(e)); }
     }
+    if (['nexus_login', 'nexus_read_cookie', 'nexus_close_login'].includes(method) && window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke && typeof window.__DMM_INVOKE__ !== 'function') {
+      try { return await window.__TAURI__.core.invoke(method); }
+      catch (e) { throw new Error(e && e.message ? e.message : String(e)); }
+    }
     if (typeof window.__DMM_INVOKE__ === 'function') return window.__DMM_INVOKE__(method, params);
     if (window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke) {
       return window.__TAURI__.core.invoke('dmm_call', { method, params });
@@ -94,7 +98,7 @@
     analysis: null,
     shader: null,
     nexusState: null,
-    nexusAccount: null,
+    nexusLoggingIn: false,
     nexusResults: [],
     nexusTotal: 0,
     nexusOffset: 0,
@@ -872,25 +876,16 @@
   }
   function renderNexusHeader() {
     const st = state.nexusState; if (!st) return;
-    $('nexusKeyBox').classList.toggle('hidden', !!st.hasKey);
-    $('nexusMain').classList.toggle('hidden', !st.hasKey);
-    if (!st.hasKey) return;
-    const pill = $('nexusAccount');
-    if (state.nexusAccount && state.nexusAccount.ok) {
-      pill.className = 'status-pill ok';
-      pill.querySelector('span').textContent = `Nexus · ${state.nexusAccount.name || '已连接'}${state.nexusAccount.isPremium ? ' · Premium' : ' · 普通账号'}`;
-    } else { pill.className = 'status-pill warn'; pill.querySelector('span').textContent = 'API Key 已保存（尚未验证）'; }
-    $('nexusSyncInfo').textContent = st.lastCheck ? `上次检查 ${fmtTime(st.lastCheck)} · ${st.lastResult || ''}` : '尚未检查更新';
-    const hasCookie = !!st.hasSessionCookie;
-    const cookieBtn = $('btnNexusCookieToggle');
-    if (cookieBtn) {
-      cookieBtn.textContent = hasCookie ? '网页直链 · 已配置' : '网页直链设置';
-      cookieBtn.classList.toggle('accent', !hasCookie);
+    const logged = !!st.hasSessionCookie;
+    $('nexusLoginBox').classList.toggle('hidden', logged);
+    $('nexusMain').classList.toggle('hidden', !logged);
+    if (!logged) {
+      return;
     }
-    const cookieStatus = $('nexusCookieStatus');
-    if (cookieStatus) cookieStatus.textContent = hasCookie ? (st.cookieSource === 'env' ? '来自 NEXUS_SESSION_COOKIE 环境变量' : '已加密保存 · 下载时优先尝试网页会话直链') : '未配置：官方接口受限时只能手动下载';
-    const clearCookieBtn = $('btnNexusClearCookie');
-    if (clearCookieBtn) clearCookieBtn.disabled = !hasCookie || st.cookieSource === 'env';
+    const pill = $('nexusAccount');
+    pill.className = 'status-pill ok';
+    pill.querySelector('span').textContent = st.cookieSource === 'env' ? 'Nexus · 网页会话已登录（环境变量）' : 'Nexus · 网页会话已登录';
+    $('nexusSyncInfo').textContent = st.lastCheck ? `上次检查 ${fmtTime(st.lastCheck)} · ${st.lastResult || ''}` : '尚未检查更新';
     $('nexusAutoCheck').checked = !!st.autoCheckOnStart;
     $('nexusAutoInstall').checked = !!st.autoInstallUpdates;
     $('nexusExcludeAdult').checked = !!st.excludeAdult;
@@ -898,7 +893,7 @@
   function renderNexusUpdates() {
     const panel = $('nexusUpdatePanel'); const st = state.nexusState;
     const tracking = (st && st.tracking) || [];
-    if (!st || !st.hasKey || !tracking.length) { panel.className = 'nexus-update-panel hidden'; panel.innerHTML = ''; return; }
+    if (!st || !st.hasSessionCookie || !tracking.length) { panel.className = 'nexus-update-panel hidden'; panel.innerHTML = ''; return; }
     const ups = tracking.filter((t) => t.updateAvailable).length;
     panel.className = 'nexus-update-panel';
     panel.innerHTML = `<div class="up-head"><span>已通过 Nexus 安装 ${tracking.length} 个模组 · 可用更新 <b class="${ups ? 'warn-text' : ''}">${ups}</b></span><span class="muted">自动更新只在应用运行时执行</span></div>` +
@@ -926,16 +921,12 @@
   }
   async function loadNexusView() {
     const st = await refreshNexusState(true); if (!st) return;
-    if (!st.hasKey) { renderNexusHeader(); return; }
-    if (!state.nexusAccount) {
-      try { const a = await rpc('nexus_validate_key'); if (a.ok) state.nexusAccount = a; } catch { /* 网络失败时保留已保存 Key */ }
-      renderNexusHeader();
-    }
+    if (!st.hasSessionCookie) { renderNexusHeader(); return; }
     if (!state.nexusLoaded) { state.nexusLoaded = true; await runNexusSearch(true); }
     else renderNexusResults();
   }
   async function runNexusSearch(reset = false) {
-    if (!state.nexusState || !state.nexusState.hasKey) { await refreshNexusState(); if (!state.nexusState || !state.nexusState.hasKey) return; }
+    if (!state.nexusState || !state.nexusState.hasSessionCookie) { await refreshNexusState(); if (!state.nexusState || !state.nexusState.hasSessionCookie) return; }
     if (reset) state.nexusOffset = 0;
     state.nexusSort = $('nexusSort').value;
     state.nexusQuery = $('nexusSearch').value.trim();
@@ -946,8 +937,7 @@
       const r = await rpc('nexus_search', { term: state.nexusQuery, sort: state.nexusSort, offset: state.nexusOffset, count: 24, excludeAdult: $('nexusExcludeAdult').checked });
       if (!r.ok) {
         host.innerHTML = `<div class="nexus-empty"><strong>搜索没有完成</strong>${esc(r.error || 'Nexus 返回错误')}</div>`;
-        $('nexusResultInfo').textContent = r.needKey ? '请先配置 Nexus API Key' : '搜索失败';
-        if (r.needKey) { await refreshNexusState(); }
+        $('nexusResultInfo').textContent = '搜索失败';
         return;
       }
       state.nexusResults = r.nodes || []; state.nexusTotal = Number(r.totalCount) || 0; state.nexusOffset = Number(r.offset) || 0;
@@ -1024,10 +1014,9 @@
   async function installNexusMod(modId, fileId, name, actionLabel) {
     if (state.nexusBusy) { toast('已有 Nexus 下载任务正在进行，请稍候…'); return; }
     const tracked = ((state.nexusState && state.nexusState.tracking) || []).some((t) => Number(t.modId) === Number(modId));
-    const webReady = !!(state.nexusState && state.nexusState.hasSessionCookie);
     const ok = await modal({
       title: `${actionLabel} · ${name || 'Nexus 模组'}`,
-      text: `将从 Nexus 下载 ${name || '该模组'} 的${fileId ? '所选文件' : '最新主文件'}，保存到本地 downloads 目录后导入游戏 mods 目录。${tracked ? '\n\n已有本地版本会先自动备份，再覆盖安装。' : ''}\n\n${webReady ? '已配置网页会话直链：优先用你自己的已登录 Nexus 会话获取直链（与 Edge「Nexus Mods 直链工具」扩展相同流程）。' : '未配置网页会话直链：将先走官方 API；普通账号受接口限制时会提示并打开网页。可在「网页直链设置」里配置。'}`,
+      text: `将从 Nexus 下载 ${name || '该模组'} 的${fileId ? '所选文件' : '最新主文件'}，保存到本地 downloads 目录后导入游戏 mods 目录。${tracked ? '\n\n已有本地版本会先自动备份，再覆盖安装。' : ''}\n\n将通过应用内登录得到的 Nexus 网页会话获取直链并直接下载（原理同 Edge「Nexus Mods 直链工具」扩展）。`,
       okText: '开始下载',
     });
     if (!ok) return;
@@ -1047,7 +1036,7 @@
     finally { state.nexusBusy = false; }
   }
   async function checkNexusUpdates(manual = true) {
-    if (!state.nexusState || !state.nexusState.hasKey) { toast('请先配置 Nexus API Key', 'err'); return; }
+    if (!state.nexusState || !state.nexusState.hasSessionCookie) { toast('请先登录 Nexus Mods', 'err'); return; }
     const btn = $('btnNexusCheck'); btn.disabled = true;
     try {
       const r = await rpc('nexus_check_updates');
@@ -1062,7 +1051,7 @@
   }
   async function nexusUpdateAll() {
     const st = state.nexusState;
-    if (!st || !st.hasKey) { toast('请先配置 Nexus API Key', 'err'); return; }
+    if (!st || !st.hasSessionCookie) { toast('请先登录 Nexus Mods', 'err'); return; }
     const pending = (st.tracking || []).filter((t) => t.updateAvailable);
     if (!pending.length) { toast('没有可用更新，先点「检查更新」', 'ok'); return; }
     const ok = await modal({ title: '更新全部 Nexus 模组', text: `将依次下载并安装 ${pending.length} 个更新：\n${pending.map((t) => `· ${t.name}  ${t.version} → ${t.latestVersion}`).join('\n')}\n\n每个更新写入前都会自动备份旧版本；游戏运行中会自动中止。`, okText: '全部更新' });
@@ -1075,23 +1064,41 @@
     } catch (e) { showErr(e); }
     finally { state.nexusBusy = false; }
   }
-  async function saveNexusKey() {
-    const input = $('nexusKeyInput'); const key = input.value.trim();
-    if (!key) { toast('请粘贴 Nexus Mods API Key', 'err'); input.focus(); return; }
-    const btn = $('btnNexusSaveKey'); btn.disabled = true;
+  async function nexusLoginFlow() {
+    if (state.nexusLoggingIn) { toast('正在等待 Nexus 登录完成…'); return; }
+    state.nexusLoggingIn = true;
+    const status = $('nexusLoginStatus');
     try {
-      const s = await rpc('nexus_set_key', { key });
-      if (!s.ok) { toast('保存失败：' + (s.error || ''), 'err'); return; }
-      const a = await rpc('nexus_validate_key');
-      if (a.ok) {
-        state.nexusAccount = a; input.value = ''; toast(`Nexus 已连接：${a.name || '账号'}${a.isPremium ? '（Premium）' : ''}`, 'ok');
-        await refreshNexusState(); state.nexusLoaded = false; renderNexusHeader(); await runNexusSearch(true);
-      } else {
-        toast(a.error || 'API Key 验证失败', 'err');
-        if (a.status === 401 || a.status === 403) { await rpc('nexus_clear_key'); await refreshNexusState(); }
+      const opened = await rpc('nexus_login');
+      if (!opened) throw new Error('无法打开 Nexus 登录窗口');
+      toast('已打开 Nexus 登录窗口，请在里面登录；登录后会自动读取会话', 'ok');
+      if (status) status.textContent = '等待你在登录窗口中完成登录…';
+      for (let i = 0; i < 180; i++) {
+        await new Promise((r) => setTimeout(r, 1000));
+        let res = null;
+        try { res = await rpc('nexus_read_cookie'); }
+        catch (e) { if (status) status.textContent = '读取登录状态失败：' + (e && e.message ? e.message : e); continue; }
+        if (res && res.cookie) {
+          const save = await rpc('nexus_set_cookie', { cookie: res.cookie });
+          if (!save || !save.ok) throw new Error((save && save.error) || '保存会话失败');
+          try { await rpc('nexus_close_login'); } catch { /* 关闭失败不影响登录 */ }
+          toast('Nexus 登录成功，网页会话已加密保存', 'ok');
+          if (status) status.textContent = '登录成功';
+          await refreshNexusState();
+          state.nexusLoaded = false;
+          if (state.view === 'nexus') { renderNexusHeader(); await runNexusSearch(true); }
+          return;
+        }
+        if (res && res.windowOpen === false) {
+          toast('登录窗口已关闭，未检测到登录会话', 'err');
+          if (status) status.textContent = '未检测到登录会话';
+          return;
+        }
       }
-    } catch (e) { showErr(e); }
-    finally { btn.disabled = false; }
+      toast('等待登录超时，请重新点击登录', 'err');
+      if (status) status.textContent = '等待超时';
+    } catch (e) { showErr(e); if (status) status.textContent = '登录失败'; }
+    finally { state.nexusLoggingIn = false; }
   }
   async function saveNexusAutoSettings() {
     if ($('nexusAutoInstall').checked) $('nexusAutoCheck').checked = true;
@@ -1103,8 +1110,7 @@
   async function nexusAutoTick(manualInit = false) {
     try {
       const st = await refreshNexusState();
-      if (!st || !st.hasKey) return;
-      if (!state.nexusAccount) { const a = await rpc('nexus_validate_key'); if (a.ok) { state.nexusAccount = a; renderNexusHeader(); } }
+      if (!st || !st.hasSessionCookie) return;
       if (!st.autoCheckOnStart) return;
       const r = await rpc('nexus_check_updates');
       if (!r.ok) return;
@@ -1259,9 +1265,23 @@
     $('btnOpenUpstream').onclick = () => rpc('open_url', { url: 'https://github.com/CiJhuiDi/DarktideModManager' }).catch(showErr);
 
     // Nexus Mods 搜索 / 下载 / 自动更新
-    $('btnNexusSaveKey').onclick = saveNexusKey;
-    $('nexusKeyInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') saveNexusKey(); });
-    $('btnNexusGetKey').onclick = () => rpc('open_url', { url: 'https://www.nexusmods.com/users/myaccount?tab=api%20access' }).catch(showErr);
+    $('btnNexusLoginStart').onclick = nexusLoginFlow;
+    $('btnNexusLogin').onclick = nexusLoginFlow;
+    $('btnNexusReadCookie').onclick = async () => {
+      try {
+        const res = await rpc('nexus_read_cookie');
+        if (!res || !res.cookie) {
+          toast(res && res.windowOpen === false ? '登录窗口尚未打开，请先点击「打开 Nexus 登录窗口」' : '登录窗口中还没有检测到 Nexus 登录会话，请先完成登录', 'err');
+          return;
+        }
+        const saved = await rpc('nexus_set_cookie', { cookie: res.cookie });
+        if (!saved || !saved.ok) throw new Error((saved && saved.error) || '保存会话失败');
+        try { await rpc('nexus_close_login'); } catch { /* 忽略 */ }
+        toast('Nexus 登录会话已加密保存', 'ok');
+        await refreshNexusState(); state.nexusLoaded = false;
+        renderNexusHeader(); await runNexusSearch(true);
+      } catch (e) { showErr(e); }
+    };
     $('btnNexusSearch').onclick = () => runNexusSearch(true);
     $('nexusSearch').addEventListener('keydown', (e) => { if (e.key === 'Enter') runNexusSearch(true); });
     $('nexusSort').addEventListener('change', () => runNexusSearch(true));
@@ -1270,32 +1290,6 @@
     $('btnNexusCheck').onclick = () => checkNexusUpdates(true);
     $('btnNexusAutoUpdate').onclick = nexusUpdateAll;
     $('btnNexusAutoToggle').onclick = () => $('nexusAutoPanel').classList.toggle('hidden');
-    $('btnNexusClearKey').onclick = async () => {
-      const ok = await modal({ title: '断开 Nexus', text: '删除本机保存的 Nexus API Key？不会删除已下载的模组与跟踪记录。', okText: '断开', danger: true });
-      if (!ok) return;
-      try { await rpc('nexus_clear_key'); state.nexusAccount = null; state.nexusLoaded = false; state.nexusResults = []; state.nexusTotal = 0; await refreshNexusState(); renderNexusHeader(); } catch (e) { showErr(e); }
-    };
-    $('btnNexusCookieToggle').onclick = () => $('nexusCookiePanel').classList.toggle('hidden');
-    $('btnNexusSaveCookie').onclick = async () => {
-      const input = $('nexusCookieInput'); const value = input.value.trim();
-      if (!value) { toast('请粘贴 nexusmods_session Cookie', 'err'); input.focus(); return; }
-      const btn = $('btnNexusSaveCookie'); btn.disabled = true;
-      try {
-        const r = await rpc('nexus_set_cookie', { cookie: value });
-        if (!r.ok) throw new Error(r.error || '保存会话失败');
-        input.value = '';
-        toast('网页会话 Cookie 已加密保存；下载时会优先尝试网页直链', 'ok');
-        await refreshNexusState();
-      } catch (e) { showErr(e); }
-      finally { btn.disabled = false; }
-    };
-    $('nexusCookieInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btnNexusSaveCookie').click(); });
-    $('btnNexusClearCookie').onclick = async () => {
-      const ok = await modal({ title: '清除网页会话 Cookie', text: '删除本机保存的 Nexus 网页会话 Cookie？之后将只使用官方 API 直链。', okText: '清除', danger: true });
-      if (!ok) return;
-      try { const r = await rpc('nexus_clear_cookie'); if (!r.ok) throw new Error(r.error || '清除失败'); toast('已清除网页会话 Cookie', 'ok'); await refreshNexusState(); }
-      catch (e) { showErr(e); }
-    };
     $('nexusAutoCheck').addEventListener('change', saveNexusAutoSettings);
     $('nexusAutoInstall').addEventListener('change', saveNexusAutoSettings);
     $('nexusExcludeAdult').addEventListener('change', async () => { await saveNexusAutoSettings(); if (state.view === 'nexus' && state.nexusLoaded) runNexusSearch(true); });

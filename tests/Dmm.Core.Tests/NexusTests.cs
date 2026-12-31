@@ -43,7 +43,7 @@ public sealed class NexusTests : IDisposable
                     return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden) { Content = new StringContent("forbidden") });
                 return Json("{\"url\":\"https://files.nexus-cdn.com/files/TestModX-2.0.0.zip\"}");
             }
-            if (url.EndsWith("/v2/graphql"))
+            if (url.EndsWith("/graphql"))
             {
                 var body = request.Content!.ReadAsStringAsync(cancellationToken).GetAwaiter().GetResult();
                 if (body.Contains("query GameId")) return Json("{\"data\":{\"game\":{\"id\":\"42\",\"domainName\":\"warhammer40kdarktide\",\"name\":\"Darktide\"}}}");
@@ -75,14 +75,11 @@ public sealed class NexusTests : IDisposable
     private readonly string _data;
     private readonly FakeNexusHandler _handler = new();
     private readonly Workspace _ws;
-    private readonly string? _oldEnv;
     private readonly string? _oldCookieEnv;
 
     public NexusTests()
     {
-        _oldEnv = Environment.GetEnvironmentVariable("NEXUS_API_KEY");
         _oldCookieEnv = Environment.GetEnvironmentVariable("NEXUS_SESSION_COOKIE");
-        Environment.SetEnvironmentVariable("NEXUS_API_KEY", "test-key");
         Environment.SetEnvironmentVariable("NEXUS_SESSION_COOKIE", null);
         _root = Path.Combine(Path.GetTempPath(), "dmm_nexus_tests_" + Guid.NewGuid().ToString("N"));
         _data = Path.Combine(_root, "data");
@@ -95,39 +92,33 @@ public sealed class NexusTests : IDisposable
 
     public void Dispose()
     {
-        Environment.SetEnvironmentVariable("NEXUS_API_KEY", _oldEnv);
         Environment.SetEnvironmentVariable("NEXUS_SESSION_COOKIE", _oldCookieEnv);
         try { if (Directory.Exists(_root)) Directory.Delete(_root, true); } catch { }
     }
 
     [Fact]
-    public void ValidateAndSearch_UseApiKeyAndParseGraphQl()
+    public void Search_UsesPublicWebGraphQlWithoutApiKey()
     {
-        var v = JsonDefaults.ToJson(_ws.ValidateNexusKey());
-        Assert.Contains("\"ok\": true", v);
-        Assert.Contains("Tester", v);
-        Assert.Contains("\"isPremium\": true", v);
         var s = _ws.NexusSearch("TestMod", "downloads");
         var json = JsonDefaults.ToJson(s);
         Assert.Contains("\"ok\": true", json);
         Assert.Contains("\"totalCount\": 1", json);
         Assert.Contains("TestModX", json);
-        Assert.Equal("test-key", _handler.LastApiKey);
-        Assert.Contains(_handler.Requests, r => r.EndsWith("/v2/graphql"));
+        Assert.Contains(_handler.Requests, r => r.EndsWith("api-router.nexusmods.com/graphql"));
     }
 
     [Fact]
-    public void Search_WithoutKey_ReturnsNeedKey()
+    public void Search_WorksWithoutLoginOrApiKey()
     {
-        Environment.SetEnvironmentVariable("NEXUS_API_KEY", null);
         var json = JsonDefaults.ToJson(_ws.NexusSearch("anything"));
-        Assert.Contains("\"ok\": false", json);
-        Assert.Contains("\"needKey\": true", json);
+        Assert.Contains("\"ok\": true", json);
+        Assert.Contains("\"totalCount\": 1", json);
     }
 
     [Fact]
     public void Install_CheckUpdate_AndAutoUpdate_RoundTrip()
     {
+        Environment.SetEnvironmentVariable("NEXUS_SESSION_COOKIE", "nexusmods_session=test-session");
         var install = _ws.NexusInstallMod(500);
         var ijson = JsonDefaults.ToJson(install);
         Assert.Contains("\"ok\": true", ijson);
@@ -153,11 +144,11 @@ public sealed class NexusTests : IDisposable
     }
 
     [Fact]
-    public void Install_WhenNexusForbidsDirectLink_ReturnsManualFallback()
+    public void Install_WithoutLogin_ReturnsNeedLoginFallback()
     {
-        _handler.ForbidLink = true;
         var json = JsonDefaults.ToJson(_ws.NexusInstallMod(500));
         Assert.Contains("\"ok\": false", json);
+        Assert.Contains("\"needLogin\": true", json);
         Assert.Contains("\"requiresManual\": true", json);
         Assert.Contains("tab=files", json);
         Assert.False(Directory.Exists(Path.Combine(_game, "mods", "TestModX")));
@@ -166,7 +157,6 @@ public sealed class NexusTests : IDisposable
     [Fact]
     public void Install_WithWebSessionCookie_UsesGenerateDownloadUrlFlow()
     {
-        _handler.ForbidLink = true; // Premium API path unavailable；模拟普通账号
         Environment.SetEnvironmentVariable("NEXUS_SESSION_COOKIE", "test-session-value");
         var state = JsonDefaults.ToJson(_ws.GetNexusState());
         Assert.Contains("\"hasSessionCookie\": true", state);
@@ -182,9 +172,8 @@ public sealed class NexusTests : IDisposable
     }
 
     [Fact]
-    public void Install_WithExpiredWebSessionAndNoApiLink_ReturnsManualWithConfiguredFlag()
+    public void Install_WithExpiredWebSession_ReturnsManualWithConfiguredFlag()
     {
-        _handler.ForbidLink = true;
         _handler.WebSessionFails = true;
         Environment.SetEnvironmentVariable("NEXUS_SESSION_COOKIE", "nexusmods_session=expired");
         var json = JsonDefaults.ToJson(_ws.NexusInstallMod(500));

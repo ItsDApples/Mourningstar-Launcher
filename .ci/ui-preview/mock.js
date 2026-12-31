@@ -2,6 +2,8 @@
 (function () {
   const calls = [];
   window.__PREVIEW_CALLS__ = calls;
+  let previewLoggedIn = true;
+  window.__PREVIEW_SET_LOGGED_IN__ = (v) => { previewLoggedIn = !!v; };
   const M = (name, displayName, version, author, enabled, order, extra) => Object.assign({
     name, displayName, version, author, note: '', description: '',
     enabled, order, missing: false, dependencies: [],
@@ -95,8 +97,7 @@
       added: ['Crosshair HUD'], removed: ['Scoreboard', 'Hub Hotkeys', 'Spidey Sense', 'Tertium Explorer', 'Buff HUD Improvements'],
       kept: ['NumericUI', 'Enhanced Weapon Info', 'Healthbars'], reordered: true, moved: ['Healthbars', 'NumericUI', 'Enhanced Weapon Info'], missingOnDisk: [],
     };
-    if (method === 'nexus_state') return { ok: true, hasKey: true, keySource: 'dpapi', hasSessionCookie: true, cookieSource: 'dpapi', gameDomain: 'warhammer40kdarktide', autoCheckOnStart: false, autoInstallUpdates: false, excludeAdult: true, lastCheck: '2026-12-30T21:50:00', lastResult: '1 个更新可用', trackedCount: nexusTracking.length, updateCount: 1, tracking: nexusTracking };
-    if (method === 'nexus_validate_key') return { ok: true, name: 'DApples', userId: '124063865', isPremium: true, isSupporter: false, profileUrl: 'https://www.nexusmods.com/users/124063865' };
+    if (method === 'nexus_state') return { ok: true, hasSessionCookie: previewLoggedIn, cookieSource: previewLoggedIn ? 'dpapi' : 'none', gameDomain: 'warhammer40kdarktide', autoCheckOnStart: false, autoInstallUpdates: false, excludeAdult: true, lastCheck: '2026-12-30T21:50:00', lastResult: '1 个更新可用', trackedCount: nexusTracking.length, updateCount: 1, tracking: nexusTracking };
     if (method === 'nexus_search') return { ok: true, totalCount: 137, count: nexusNodes.length, offset: params.offset || 0, nodes: nexusNodes, sort: params.sort || 'downloads', direction: 'DESC', gameDomain: 'warhammer40kdarktide' };
     if (method === 'nexus_get_mod') return { ok: true, mod: { modId: params.modId, name: nexusNodes[0].name, summary: nexusNodes[0].summary, description: 'NumericUI gives you full control over your HUD.\n\n[b]Features[/b]\n- Health and toughness numbers\n- Magazine and reserve ammo counts\n- Ability cooldown timers\n- Fully customizable layout', author: 'Krauz', version: '3.9.0', downloads: 482300, endorsements: 12840, updatedAt: '2026-12-28T12:00:00Z', modCategory: { name: 'User Interface' } }, files: [
       { fileId: 5501, name: 'NumericUI 3.9.0', version: '3.9.0', category: 'MAIN', sizeInBytes: 184320, totalDownloads: 482300, date: '2026-12-28T12:00:00Z' },
