@@ -364,4 +364,89 @@ public sealed class WorkspaceTests : IDisposable
         Assert.Equal("wip", File.ReadAllText(Path.Combine(_data, "my_mods", "Alpha", "wip.lua")));
         Assert.True(Directory.Exists(Path.Combine(_game, "mods", "Gamma")));
     }
+
+    private static byte[] MakePackZip(string[] modNames, string? order)
+    {
+        using var ms = new MemoryStream();
+        using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, true))
+        {
+            foreach (var n in modNames)
+            {
+                var e = zip.CreateEntry($"mods/{n}/{n}.mod");
+                using var w = new StreamWriter(e.Open(), new UTF8Encoding(false));
+                w.Write("return { version = \"9.0\", packages = {} }");
+            }
+            if (order != null)
+            {
+                var l = zip.CreateEntry("mods/mod_load_order.txt");
+                using var w = new StreamWriter(l.Open(), new UTF8Encoding(false));
+                w.Write(order);
+            }
+        }
+        return ms.ToArray();
+    }
+
+    [Fact]
+    public void Import_IndependentModes_ReplaceListKeepFolders()
+    {
+        var zip = MakePackZip(new[] { "Gamma" }, "Beta\nGamma\n");
+        var res = JsonDefaults.ToJson(_ws.ImportArchive("pack.zip", zip, "auto", listMode: "replace", folderMode: "keep"));
+        Assert.Contains("\"ok\": true", res);
+        Assert.Contains("\"listMode\": \"replace\"", res);
+        Assert.Contains("\"folderMode\": \"keep\"", res);
+        Assert.Contains("\"folderChanged\": false", res);
+        Assert.Contains("\"listChanged\": true", res);
+        Assert.Contains("Gamma", res);
+        // 清单被包内清单替换；文件夹保持原有
+        Assert.DoesNotContain("测试说明", _ws.RawLoadOrder());
+        Assert.Equal(new[] { "Beta", "Gamma" }, Workspace.EnabledNames(_ws.ReadLoadOrder()));
+        Assert.False(Directory.Exists(Path.Combine(_game, "mods", "Gamma")));
+        Assert.True(Directory.Exists(Path.Combine(_game, "mods", "Alpha")));
+        Assert.True(Directory.Exists(Path.Combine(_game, "mods", "A La Mode")));
+        Assert.True(Directory.Exists(Path.Combine(_game, "mods", "Beta")));
+        // 返回 warnings 提醒清单引用但磁盘没有的 Gamma
+        Assert.Contains("在 mods 目录中不存在", res);
+    }
+
+    [Fact]
+    public void Import_IndependentModes_KeepListReplaceFolders()
+    {
+        var before = _ws.RawLoadOrder();
+        var zip = MakePackZip(new[] { "Delta" }, "Delta\n");
+        var res = JsonDefaults.ToJson(_ws.ImportArchive("pack.zip", zip, "auto", listMode: "keep", folderMode: "replace"));
+        Assert.Contains("\"ok\": true", res);
+        Assert.Contains("\"listMode\": \"keep\"", res);
+        Assert.Contains("\"folderMode\": \"replace\"", res);
+        Assert.Contains("\"folderChanged\": true", res);
+        Assert.Contains("\"listChanged\": false", res);
+        Assert.Equal(before, _ws.RawLoadOrder()); // 加载清单字节级保持不变
+        Assert.Equal(new[] { "Alpha" }, Workspace.EnabledNames(_ws.ReadLoadOrder()));
+        Assert.False(Directory.Exists(Path.Combine(_game, "mods", "Alpha")));
+        Assert.False(Directory.Exists(Path.Combine(_game, "mods", "Beta")));
+        Assert.True(Directory.Exists(Path.Combine(_game, "mods", "Delta")));
+        Assert.Contains("Alpha", res); // warnings 提到原清单中的 Alpha 已不存在
+    }
+
+    [Fact]
+    public void Import_IndependentModes_MergeListKeepFolders()
+    {
+        var zip = MakePackZip(new[] { "Epsilon", "Beta" }, "Epsilon    新条目备注\n--Beta    包内停用备注\n");
+        var res = JsonDefaults.ToJson(_ws.ImportArchive("pack.zip", zip, "auto", listMode: "merge", folderMode: "keep"));
+        Assert.Contains("\"ok\": true", res);
+        Assert.Contains("\"listMode\": \"merge\"", res);
+        Assert.Contains("\"folderMode\": \"keep\"", res);
+        Assert.Contains("\"folderChanged\": false", res);
+        var raw = _ws.RawLoadOrder();
+        Assert.Contains("-- 测试说明", raw); // 原独立注释保留
+        Assert.Contains("-- 独立注释", raw);
+        Assert.Contains("Alpha    团队包注释", raw); // 本地额外模组与原备注保留
+        Assert.Contains("Epsilon    新条目备注", raw);
+        Assert.Contains("--Beta    包内停用备注", raw);
+        var enabled = Workspace.EnabledNames(_ws.ReadLoadOrder());
+        Assert.Contains("Epsilon", enabled);
+        Assert.DoesNotContain("Beta", enabled);
+        Assert.False(Directory.Exists(Path.Combine(_game, "mods", "Epsilon"))); // 文件夹保留原有，不复制 Epsilon
+        Assert.True(Directory.Exists(Path.Combine(_game, "mods", "Alpha")));
+        Assert.Contains("Epsilon", res); // warnings 提到清单新增的 Epsilon 未安装
+    }
 }

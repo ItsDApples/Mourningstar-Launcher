@@ -389,6 +389,22 @@ html[data-theme="plague"] .theme-swatch[data-theme="plague"] .sw-dot, html[data-
 .modal-box h3 { margin: 0 0 8px; font-size: 17px; font-weight: 760; letter-spacing: -.02em; color: var(--ink); }
 .modal-box p { margin: 0 0 19px; color: var(--ink-2); font-size: 13px; line-height: 1.72; white-space: pre-wrap; max-height: 56vh; overflow-y: auto; user-select: text; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.modal-box.import-modal { width: min(700px, calc(100vw - 36px)); }
+.import-modal .import-intro { margin: 0 0 12px; max-height: none; font-size: 12.5px; color: var(--ink-2); }
+.import-group { margin-bottom: 12px; }
+.import-group-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.import-group-head h4 { margin: 0; font-size: 13px; font-weight: 750; color: var(--ink); }
+.import-group-head span { font: 11px var(--mono); color: var(--muted); }
+.import-option-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.import-opt { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 10px 11px; border: 0; border-radius: 14px; background: rgba(244,247,252,.88); color: var(--ink-2); text-align: left; box-shadow: inset 0 0 0 1px rgba(17,24,39,.045); transition: transform .18s var(--ease-spring), background-color .18s ease, box-shadow .2s ease; }
+.import-opt strong { font-size: 12.5px; font-weight: 750; color: var(--ink); }
+.import-opt span { font-size: 10.5px; line-height: 1.55; color: var(--ink-2); }
+.import-opt:hover { background: #fff; }
+.import-opt:active { transform: scale(.975); }
+.import-opt.active { background: linear-gradient(155deg, #fff, rgba(var(--accent-rgb), .13)); box-shadow: 0 0 0 1.5px rgba(var(--accent-rgb), .52), 0 10px 22px -16px var(--accent-glow), inset 0 1px 0 #fff; }
+.import-opt.active strong { color: var(--accent-deep); }
+.import-warning { margin: 2px 0 13px; padding: 9px 11px; border-radius: 12px; background: var(--warn-soft); color: var(--warn-ink); font-size: 11.5px; line-height: 1.65; }
+.import-warning.danger { background: rgba(239,91,91,.10); color: var(--danger-ink); }
 
 /* ---------------- Nexus discovery / auto update ---------------- */
 .nexus-main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-top: 2px; }

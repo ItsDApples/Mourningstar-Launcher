@@ -115,7 +115,7 @@ public sealed partial class Workspace
         return null;
     }
 
-    public object ImportArchive(string fileName, byte[] data, string mode = "auto", string? targetModName = null) => WithWriteGuard<object>(() =>
+    public object ImportArchive(string fileName, byte[] data, string mode = "auto", string? targetModName = null, string? listMode = null, string? folderMode = null) => WithWriteGuard<object>(() =>
     {
         if (!GameDirValid) return (object)new { ok = false, error = "请先设置正确的游戏目录" };
         var tempRoot = Path.Combine(Path.GetTempPath(), "dmm_tauri_" + Guid.NewGuid().ToString("N"));
@@ -127,11 +127,10 @@ public sealed partial class Workspace
             if (files.Count == 0) return new { ok = false, error = "压缩包为空" };
             var packRoot = FindPackRoot(tempRoot);
             if (packRoot != null)
-            {
-                var result = ImportPackFromDir(packRoot, Path.GetFileNameWithoutExtension(fileName), mode);
-                return result;
-            }
-            // 单 mod：根目录直接含 .mod 或唯一顶层目录
+                return ImportPackFromDir(packRoot, Path.GetFileNameWithoutExtension(fileName), mode, listMode, folderMode);
+
+            // 单 mod：根目录直接含 .mod 或唯一顶层目录。
+            // 显式 listMode/folderMode 时完全按用户选择执行；旧调用（未传两参数）保持原行为：单 mod 只覆盖自身目录、不改清单。
             var topDirs = Directory.EnumerateDirectories(tempRoot).ToList();
             var topFiles = Directory.EnumerateFiles(tempRoot).ToList();
             string modRoot;
@@ -142,40 +141,122 @@ public sealed partial class Workspace
             if (!string.IsNullOrWhiteSpace(targetModName)) modName = targetModName.Trim();
             modName = modName.Trim();
             if (string.IsNullOrWhiteSpace(modName) || modName.Length > 120) return new { ok = false, error = "无法识别 mod 名称" };
+            var explicitList = listMode is "replace" or "merge" or "keep";
+            var effectiveList = explicitList ? listMode! : "keep";
+            var effectiveFolder = folderMode is "replace" or "merge" or "keep" ? folderMode! : (mode == "replace" ? "replace" : "merge");
             var dest = Path.Combine(ModsDir, modName);
             var existed = Directory.Exists(dest);
-            if (existed)
+            var folderChanged = false;
+            if (effectiveFolder == "replace")
             {
-                var bak = Path.Combine(Paths.BackupsDir, $"replaced_mods_{NowStamp()}", modName);
-                CopyDirectory(dest, bak);
-                DeleteDirectorySafe(dest);
+                CreateBackup("pack", "before_single_import_replace");
+                SyncMyModsBeforeDestructiveChange();
+                if (Directory.Exists(ModsDir))
+                {
+                    foreach (var d in Directory.EnumerateDirectories(ModsDir).ToList())
+                    {
+                        var n = Path.GetFileName(d);
+                        if (Constants.SystemMods.Contains(n) || n.Contains(".bak_")) continue;
+                        try { DeleteDirectorySafe(d); } catch { }
+                    }
+                }
+                CopyDirectory(modRoot, dest);
+                folderChanged = true;
             }
-            CopyDirectory(modRoot, dest);
-            var state = GetDmfState();
-            return new { ok = true, type = "mod", mod = modName, updated = existed, message = $"✓ {modName} 已导入" + (state.Installed ? "" : "（请先安装 DMF 组件）") };
+            else if (effectiveFolder == "merge")
+            {
+                if (existed)
+                {
+                    var bak = Path.Combine(Paths.BackupsDir, $"replaced_mods_{NowStamp()}", modName);
+                    CopyDirectory(dest, bak);
+                    DeleteDirectorySafe(dest);
+                }
+                CopyDirectory(modRoot, dest);
+                folderChanged = true;
+            }
+            // folderMode == keep：模组文件夹原样保留，不写入任何文件
+            var listChanged = false;
+            if (effectiveList == "replace")
+            {
+                var entries = new List<LoadOrderEntry>
+                {
+                    new() { Kind = "comment", Raw = "-- 由单模组导入生成（原清单已备份）" },
+                    new() { Kind = "mod", Raw = modName, Name = modName },
+                };
+                WriteLoadOrder(entries);
+                listChanged = true;
+            }
+            else if (effectiveList == "merge")
+            {
+                var entries = NormalizeEntries(ReadLoadOrder());
+                var idx = entries.FindIndex(e => e.IsModLike && e.Name == modName);
+                if (idx >= 0) entries[idx] = EnableEntry(entries[idx]);
+                else entries.Add(new LoadOrderEntry { Kind = "mod", Raw = modName, Name = modName });
+                WriteLoadOrder(entries);
+                listChanged = true;
+            }
+            var warnings = MissingEnabledWarnings();
+            var dmf = GetDmfState();
+            var message = effectiveFolder switch
+            {
+                "replace" => $"✓ {modName} 已导入（模组文件夹：替换原有；清单：{ListModeLabel(effectiveList)}）",
+                "merge" => $"✓ {modName} 已导入（模组文件夹：合并覆盖；清单：{ListModeLabel(effectiveList)}）",
+                _ => $"已保留原有模组文件夹，未写入 {modName}（清单：{ListModeLabel(effectiveList)}）",
+            };
+            if (!dmf.Installed) message += "（请先安装 DMF 组件）";
+            return new
+            {
+                ok = true, type = "mod", mod = modName, updated = existed && folderChanged, listMode = effectiveList, folderMode = effectiveFolder,
+                folderChanged, listChanged, warnings, message,
+            };
         }
         catch (Exception ex) { return new { ok = false, error = "导入失败: " + ex.Message }; }
         finally { try { DeleteDirectorySafe(tempRoot); } catch { } }
     });
 
-    private object ImportPackFromDir(string packRoot, string fallbackName, string requestedMode)
+    private List<string> MissingEnabledWarnings()
+    {
+        var warnings = new List<string>();
+        foreach (var n in EnabledNames(ReadLoadOrder()))
+            if (!Constants.SystemMods.Contains(n) && !Directory.Exists(Path.Combine(ModsDir, n)))
+                warnings.Add($"清单中启用的 {n} 在 mods 目录中不存在");
+        return warnings;
+    }
+
+    private static readonly string[] ListModes = { "replace", "merge", "keep", "keep_append_disabled" };
+    private static readonly string[] FolderModes = { "replace", "merge", "keep" };
+
+    private object ImportPackFromDir(string packRoot, string fallbackName, string requestedMode, string? requestedListMode = null, string? requestedFolderMode = null)
     {
         lock (_gate)
         {
             var packModsDir = Path.Combine(packRoot, "mods");
             var packModDirs = Directory.EnumerateDirectories(packModsDir).Where(d => !Constants.SystemMods.Contains(Path.GetFileName(d)) && File.GetAttributes(d).HasFlag(FileAttributes.ReparsePoint) == false).ToList();
             var packNames = packModDirs.Select(Path.GetFileName).Where(n => !string.IsNullOrEmpty(n)).Cast<string>().ToList();
-            var mode = requestedMode is "replace" or "merge" or "mods_only" ? requestedMode : "replace";
-            var backup = CreateBackup("pack", "before_import");
+            if (packNames.Count == 0) return new { ok = false, error = "整合包 mods 目录里没有可导入的模组" };
+            // 旧 mode 的兼容映射：mods_only = 清单只追加新 mod 的停用行 + 文件夹合并；显式 listMode/folderMode 优先。
+            var legacyList = requestedMode == "merge" ? "merge" : requestedMode == "mods_only" ? "keep_append_disabled" : "replace";
+            var legacyFolder = requestedMode is "merge" or "mods_only" ? "merge" : "replace";
+            var listMode = ListModes.Contains(requestedListMode) ? requestedListMode! : legacyList;
+            var folderMode = FolderModes.Contains(requestedFolderMode) ? requestedFolderMode! : legacyFolder;
             var packOrderFile = Path.Combine(packModsDir, "mod_load_order.txt");
             if (!File.Exists(packOrderFile)) packOrderFile = Path.Combine(packRoot, "mod_load_order.txt");
             var packEntries = File.Exists(packOrderFile) ? ParseLoadOrder(File.ReadAllText(packOrderFile, Encoding.UTF8), packNames) : new List<LoadOrderEntry>();
-            var packEnabled = EnabledNames(packEntries).Where(n => packNames.Contains(n, StringComparer.Ordinal)).ToList();
-            var currentEntries = ReadLoadOrder();
-            var currentEnabled = EnabledNames(currentEntries);
+            var currentEntries = NormalizeEntries(ReadLoadOrder());
             var currentKnown = currentEntries.Where(e => e.IsModLike).Select(e => e.Name).ToHashSet(StringComparer.Ordinal);
+            if (listMode == "keep" && folderMode == "keep")
+                return new
+                {
+                    ok = true, type = "pack", mode = requestedMode, pack = fallbackName, listMode, folderMode,
+                    added = 0, updated = 0, removed = 0, folderChanged = false, listChanged = false, warnings = Array.Empty<string>(),
+                    backupId = "", enabled = EnabledNames(currentEntries).Count,
+                    message = "已保留原有加载清单和模组文件夹，未做任何修改",
+                };
+
+            var backup = CreateBackup("pack", "before_import");
             int added = 0, updated = 0, removed = 0;
-            if (mode == "replace")
+            var folderChanged = false;
+            if (folderMode == "replace")
             {
                 // 自管 mod 常直接在游戏目录里调试；换包删除旧 mods 前先同步到管理器库，避免丢失最新改动
                 SyncMyModsBeforeDestructiveChange();
@@ -190,24 +271,12 @@ public sealed partial class Workspace
                 }
                 foreach (var d in packModDirs)
                 {
-                    var n = Path.GetFileName(d);
-                    CopyDirectory(d, Path.Combine(ModsDir, n));
+                    CopyDirectory(d, Path.Combine(ModsDir, Path.GetFileName(d)));
                     added++;
                 }
-                if (File.Exists(packOrderFile))
-                {
-                    // 仅保留包内存在的 mod 条目和独立注释，保留原注释空格
-                    var outEntries = NormalizeEntries(packEntries).Where(e => !e.IsModLike || e.Name == "dmf" || e.Name == "base" || packNames.Contains(e.Name, StringComparer.Ordinal)).ToList();
-                    WriteLoadOrder(outEntries);
-                }
-                else
-                {
-                    var entries = new List<LoadOrderEntry> { new() { Kind = "comment", Raw = "-- 由整合包导入生成（原清单已备份）" } };
-                    entries.AddRange(packNames.OrderBy(n => n, StringComparer.OrdinalIgnoreCase).Select(n => new LoadOrderEntry { Kind = "mod", Raw = n, Name = n }));
-                    WriteLoadOrder(entries);
-                }
+                folderChanged = true;
             }
-            else
+            else if (folderMode == "merge")
             {
                 foreach (var d in packModDirs)
                 {
@@ -217,35 +286,77 @@ public sealed partial class Workspace
                     CopyDirectory(d, dest);
                     if (existed) updated++; else added++;
                 }
-                if (mode == "merge")
-                {
-                    var target = currentEnabled.Concat(packEnabled).Where(n => Directory.Exists(Path.Combine(ModsDir, n))).Distinct(StringComparer.Ordinal).ToList();
-                    SetLoadOrder(target);
-                }
-                else // mods_only：不改已有清单、启停、额外 mod 与顺序；新 mod 只写 --name 停用
-                {
-                    var entries = NormalizeEntries(currentEntries);
-                    var newNames = packNames.Where(n => !currentKnown.Contains(n)).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
-                    foreach (var n in newNames)
-                    {
-                        // 包内清单若标注了说明，一并保留为行尾注释
-                        var note = packEntries.FirstOrDefault(e => e.IsModLike && e.Name == n)?.Annotation ?? "";
-                        var raw = "--" + n + (note.Length > 0 ? "    " + note : "");
-                        entries.Add(new LoadOrderEntry { Kind = "disabled", Raw = raw, Name = n, Annotation = note });
-                    }
-                    if (newNames.Count > 0) WriteLoadOrder(entries);
-                }
+                folderChanged = true;
             }
+            // folderMode == keep：不改动游戏 mods 里的任何文件。
+
+            var listChanged = false;
+            if (listMode == "replace")
+            {
+                if (File.Exists(packOrderFile))
+                {
+                    var outEntries = NormalizeEntries(packEntries).Where(e => !e.IsModLike || e.Name == "dmf" || e.Name == "base" || packNames.Contains(e.Name, StringComparer.Ordinal)).ToList();
+                    WriteLoadOrder(outEntries);
+                }
+                else
+                {
+                    var entries = new List<LoadOrderEntry> { new() { Kind = "comment", Raw = "-- 由整合包导入生成（原清单已备份）" } };
+                    entries.AddRange(packNames.OrderBy(n => n, StringComparer.OrdinalIgnoreCase).Select(n => new LoadOrderEntry { Kind = "mod", Raw = n, Name = n }));
+                    WriteLoadOrder(entries);
+                }
+                listChanged = true;
+            }
+            else if (listMode == "merge")
+            {
+                var entries = NormalizeEntries(currentEntries);
+                var imported = File.Exists(packOrderFile)
+                    ? packEntries.Where(e => e.IsModLike && (e.Name == "dmf" || e.Name == "base" || packNames.Contains(e.Name, StringComparer.Ordinal))).ToList()
+                    : packNames.OrderBy(n => n, StringComparer.OrdinalIgnoreCase).Select(n => new LoadOrderEntry { Kind = "mod", Raw = n, Name = n }).ToList();
+                foreach (var ie in imported)
+                {
+                    var idx = entries.FindIndex(e => e.IsModLike && e.Name == ie.Name);
+                    if (idx >= 0)
+                    {
+                        var existing = entries[idx];
+                        var note = !string.IsNullOrWhiteSpace(existing.Annotation) ? existing.Annotation : ie.Annotation;
+                        var chosen = ie.IsEnabled ? EnableEntry(existing) : DisableEntry(existing);
+                        WithAnnotation(chosen, note);
+                        entries[idx] = chosen;
+                    }
+                    else entries.Add(ie.Clone());
+                }
+                WriteLoadOrder(entries);
+                listChanged = true;
+            }
+            else if (listMode == "keep_append_disabled")
+            {
+                // 旧版 mods_only 兼容：不改已有行、启停与顺序，只为新 mod 追加停用行并带包内备注。
+                var entries = NormalizeEntries(currentEntries);
+                var newNames = packNames.Where(n => !currentKnown.Contains(n)).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
+                foreach (var n in newNames)
+                {
+                    var note = packEntries.FirstOrDefault(e => e.IsModLike && e.Name == n)?.Annotation ?? "";
+                    entries.Add(WithAnnotation(new LoadOrderEntry { Kind = "disabled", Name = n }, note));
+                }
+                if (newNames.Count > 0) { WriteLoadOrder(entries); listChanged = true; }
+            }
+            // listMode == keep：不写加载清单，原有启停/顺序/备注完全不动。
+
+            var warnings = MissingEnabledWarnings();
+            var message = $"整合包导入完成（清单：{ListModeLabel(listMode)}；文件夹：{FolderModeLabel(folderMode)}；新增 {added}，更新 {updated}，移除 {removed}）";
+            if (listMode == "keep") message += " · 原清单未改动";
+            if (folderMode == "keep") message += " · 原模组文件夹未改动";
             return (object)new
             {
-                ok = true, type = "pack", mode, pack = fallbackName, added, updated, removed,
-                backupId = backup.Id, enabled = ReadLoadOrder().Count(e => e.IsEnabled),
-                message = $"整合包导入完成（{ModeLabel(mode)}：新增 {added}，更新 {updated}，移除 {removed}）",
+                ok = true, type = "pack", mode = requestedMode, pack = fallbackName, listMode, folderMode, added, updated, removed,
+                folderChanged, listChanged, warnings, backupId = backup.Id, enabled = EnabledNames(ReadLoadOrder()).Count, message,
             };
         }
     }
 
     private static string ModeLabel(string mode) => mode switch { "replace" => "替换", "merge" => "合并", "mods_only" => "仅更新/新增", _ => mode };
+    private static string ListModeLabel(string mode) => mode switch { "replace" => "替换", "merge" => "合并", "keep" => "保留原有", "keep_append_disabled" => "保留原有并追加新模组停用行", _ => mode };
+    private static string FolderModeLabel(string mode) => mode switch { "replace" => "替换", "merge" => "合并", "keep" => "保留原有", _ => mode };
 
     public object ExportPack(string mode = "enabled")
     {

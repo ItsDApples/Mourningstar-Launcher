@@ -140,7 +140,7 @@ internal static class Program
         "shader_build" => ws.BuildShaderCache(Int(p, "timeoutSeconds", 180), Int(p, "deviceIndex", 0), Bool(p, "dryRun", false)),
         "open_folder" => OpenFolder(ws, Str(p, "which", "data"), Str(p, "name")),
         "open_url" => OpenUrl(Str(p, "url")),
-        "import_archive" => Import(ws, Str(p, "fileName"), Str(p, "base64"), Str(p, "mode", "auto")),
+        "import_archive" => Import(ws, Str(p, "fileName"), Str(p, "base64"), Str(p, "mode", "auto"), Str(p, "listMode"), Str(p, "folderMode")),
         "export_pack" => ws.ExportPack(Str(p, "mode", "enabled")),
         "delete_mod" => ws.DeleteMod(Str(p, "name")),
         "my_mods_list" => ws.GetMyModsState(),
@@ -202,12 +202,14 @@ internal static class Program
         catch (Exception ex) { return new { ok = false, error = ex.Message }; }
     }
 
-    private static object Import(Workspace ws, string fileName, string base64, string mode)
+    private static object Import(Workspace ws, string fileName, string base64, string mode, string listMode, string folderMode)
     {
         try
         {
             var bytes = Convert.FromBase64String(base64);
-            return ws.ImportArchive(Path.GetFileName(fileName), bytes, mode);
+            return ws.ImportArchive(Path.GetFileName(fileName), bytes, mode,
+                listMode: string.IsNullOrWhiteSpace(listMode) ? null : listMode,
+                folderMode: string.IsNullOrWhiteSpace(folderMode) ? null : folderMode);
         }
         catch (Exception ex) { return new { ok = false, error = ex.Message }; }
     }

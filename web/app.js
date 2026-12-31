@@ -162,6 +162,61 @@
     });
   }
 
+  function importDialog(count = 1) {
+    return new Promise((resolve) => {
+      const root = $('modalRoot');
+      const mode = { listMode: 'merge', folderMode: 'merge' };
+      const listOpts = [
+        { value: 'replace', label: '替换', desc: '用包内 mod_load_order.txt 替换当前清单；包内没有清单时启用包内全部模组' },
+        { value: 'merge', label: '合并', desc: '保留本地额外模组与注释，按包内清单更新重叠模组并追加新条目' },
+        { value: 'keep', label: '保留原有', desc: '完全不写加载清单，原有启停、顺序、备注都保持不变' },
+      ];
+      const folderOpts = [
+        { value: 'replace', label: '替换', desc: '先备份并同步自管 mod，再清空现有用户模组，只释放包内模组' },
+        { value: 'merge', label: '合并', desc: '保留现有未涉及的模组，同名模组的文件用包内版本覆盖' },
+        { value: 'keep', label: '保留原有', desc: '不改游戏 mods 里的任何文件夹，不写入也不覆盖模组文件' },
+      ];
+      root.innerHTML = `<div class="modal-box import-modal">
+        <h3>导入 ${count > 1 ? count + ' 个压缩包' : '模组 / 整合包'}</h3>
+        <p class="import-intro">模组清单与模组文件夹分别选择处理方式，两项互不影响。单模组压缩包也按你的选择执行；原状态自动备份。</p>
+        <div class="import-group">
+          <div class="import-group-head"><h4>模组清单</h4><span>mod_load_order.txt</span></div>
+          <div class="import-option-row">${listOpts.map((o) => `<button class="import-opt" data-group="list" data-value="${o.value}" aria-pressed="false"><strong>${o.label}</strong><span>${esc(o.desc)}</span></button>`).join('')}</div>
+        </div>
+        <div class="import-group">
+          <div class="import-group-head"><h4>模组文件夹里的模组</h4><span>mods/</span></div>
+          <div class="import-option-row">${folderOpts.map((o) => `<button class="import-opt" data-group="folder" data-value="${o.value}" aria-pressed="false"><strong>${o.label}</strong><span>${esc(o.desc)}</span></button>`).join('')}</div>
+        </div>
+        <div id="importWarning" class="import-warning hidden"></div>
+        <div class="modal-actions"><button class="btn" id="impCancel">取消</button><button class="btn primary" id="impConfirm">开始导入</button></div>
+      </div>`;
+      root.classList.remove('hidden');
+      const update = () => {
+        root.querySelectorAll('.import-opt').forEach((b) => {
+          const on = mode[b.dataset.group === 'list' ? 'listMode' : 'folderMode'] === b.dataset.value;
+          b.classList.toggle('active', on);
+          b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+        const warning = $('importWarning');
+        const msgs = [];
+        if (mode.listMode === 'replace') msgs.push('清单：替换会用包内清单覆盖当前清单。');
+        if (mode.folderMode === 'replace') msgs.push('文件夹：替换会在自动备份并同步自管 mod 后，移除现有用户模组，只保留整合包里的模组。');
+        if (mode.listMode === 'keep' && mode.folderMode === 'keep') msgs.push('两项都保留原有：不会做任何修改。');
+        if (msgs.length) { warning.textContent = '⚠ ' + msgs.join(' '); warning.classList.toggle('danger', mode.listMode === 'replace' || mode.folderMode === 'replace'); warning.classList.remove('hidden'); }
+        else warning.classList.add('hidden');
+      };
+      root.querySelectorAll('.import-opt').forEach((b) => { b.onclick = () => { mode[b.dataset.group === 'list' ? 'listMode' : 'folderMode'] = b.dataset.value; update(); }; });
+      update();
+      const done = (v) => { root.classList.add('hidden'); root.innerHTML = ''; document.removeEventListener('keydown', onKey); resolve(v); };
+      const onKey = (e) => { if (e.key === 'Escape') done(null); };
+      document.addEventListener('keydown', onKey);
+      $('impCancel').onclick = () => done(null);
+      $('impConfirm').onclick = () => done({ ...mode });
+      root.onclick = (e) => { if (e.target === root) done(null); };
+      $('impConfirm').focus({ preventScroll: true });
+    });
+  }
+
   /* ---------------- 状态与加载 ---------------- */
   const isDirty = () => state.enabledOrder.join('\n') !== state.savedOrder.join('\n');
 
@@ -830,20 +885,17 @@
   }
   async function handleImportFiles(files) {
     if (!files || !files.length) return;
-    const mode = await chooseDialog('导入模组 / 整合包', '选择整合包的处理方式（单 mod 压缩包会直接导入，不受此项影响）：', [
-      { value: 'mods_only', label: '仅更新 / 新增（保留现有配置）' },
-      { value: 'merge', label: '合并叠加' },
-      { value: 'replace', label: '替换导入（旧模组先备份）' },
-    ]);
-    if (!mode) return;
+    const selection = await importDialog(files.length);
+    if (!selection) { $('importFile').value = ''; return; }
     let okCount = 0;
     for (const file of files) {
       try {
         toast(`正在导入 ${file.name}…`);
         const buf = await file.arrayBuffer();
-        const r = await rpc('import_archive', { fileName: file.name, base64: toBase64(buf), mode });
+        const r = await rpc('import_archive', { fileName: file.name, base64: toBase64(buf), mode: 'auto', listMode: selection.listMode, folderMode: selection.folderMode });
         if (!r.ok) { toast(`${file.name}：${r.error || '导入失败'}`, 'err'); continue; }
         okCount++; toast(r.message || `${file.name} 已导入`, 'ok');
+        if (r.warnings && r.warnings.length) toast(`提示：${r.warnings.slice(0, 3).join('；')}${r.warnings.length > 3 ? ` 等 ${r.warnings.length} 项` : ''}`, 'err');
       } catch (e) { showErr(e); }
     }
     $('importFile').value = '';
