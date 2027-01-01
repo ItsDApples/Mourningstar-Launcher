@@ -113,7 +113,7 @@ The import dialog separates **Load Order** and **Mods Folder** into two independ
   - General: Developer Mode switch and Game Directory
   - Appearance: themes and Logo color
   - Backup & Cache: Shader Cache validation/rebuild, usage statistics, scheduled cleanup settings, manual cleanup
-  - About: project, data directory, version, tech stack, data/backup/export folder buttons, repository link and license summary
+  - About: project, maintainer, upstream repository and upstream author, data directory, version, tech stack, data/backup/export folder buttons, repository/upstream buttons and license summary
 - Long-running actions (import/export, diagnostics export, Nexus downloads and NXM waiting, update checks and batch updates, backup create/restore, DMF install/toggle, shader cache, storage cleanup, save order / apply profile) show a global animated top progress bar with the current activity label; completion results still appear as bottom-right notifications.
 
 ## Data & Directories
