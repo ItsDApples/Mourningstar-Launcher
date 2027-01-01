@@ -164,7 +164,7 @@ public sealed class NexusTests : IDisposable
         Assert.Contains("\"cookieSource\": \"env\"", state);
         var json = JsonDefaults.ToJson(_ws.NexusInstallMod(500));
         Assert.Contains("\"ok\": true", json);
-        Assert.Contains("\"downloadSource\": \"web-session\"", json);
+        Assert.Contains("\"downloadSource\": \"webview-session\"", json);
         Assert.Contains("网页会话直链", json);
         Assert.Contains(_handler.Requests, r => r.Contains("GenerateDownloadUrl"));
         Assert.Contains(_handler.Requests, r => r.Contains("/warhammer40kdarktide/mods/500?tab=files"));
@@ -251,10 +251,10 @@ public sealed class NexusTests : IDisposable
         var prep2 = JsonDefaults.ToJson(_ws.NexusPrepareBrowserDownload(500, null, "MyLocalMod"));
         using var pdoc2 = JsonDocument.Parse(prep2);
         var token2 = pdoc2.RootElement.GetProperty("token").GetString();
-        var ok = JsonDefaults.ToJson(_ws.NexusInstallBrowserDownload(token2!, "https://cdn.example.test/files/TestModX-2.0.0.zip"));
+        var ok = JsonDefaults.ToJson(_ws.NexusInstallBrowserDownload(token2!, "https://files.nexus-cdn.com/files/TestModX-2.0.0.zip"));
         Assert.Contains("\"ok\": true", ok);
         Assert.Contains("\"installedName\": \"MyLocalMod\"", ok);
-        var replay = JsonDefaults.ToJson(_ws.NexusInstallBrowserDownload(token2!, "https://cdn.example.test/files/TestModX-2.0.0.zip"));
+        var replay = JsonDefaults.ToJson(_ws.NexusInstallBrowserDownload(token2!, "https://files.nexus-cdn.com/files/TestModX-2.0.0.zip"));
         Assert.Contains("\"ok\": false", replay);
         Assert.Contains("下载会话已失效", replay);
     }
