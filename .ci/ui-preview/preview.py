@@ -117,7 +117,7 @@ def main():
         # Cleanup page has its own top tab, with backup/cache info and controls
         page.locator('#settingsTabs [data-settings-tab="cleanup"]').click(); page.wait_for_timeout(500)
         page.screenshot(path=str(out / "18-settings-cleanup-1180x790.png"))
-        results.append({"shot": "18-settings-cleanup-1180x790.png", "state": page.evaluate("() => ({ activeTab: (document.querySelector('.settings-tab.active') || {}).dataset.settingsTab, activePage: (document.querySelector('.settings-page.active') || {}).dataset.settingsPage, stats: document.getElementById('cleanupStats').textContent, hasSave: !!document.getElementById('btnSaveCleanup'), hasCleanupBackups: !!document.getElementById('btnCleanupBackups'), hasCleanupCache: !!document.getElementById('btnCleanupCache') })")})
+        results.append({"shot": "18-settings-cleanup-1180x790.png", "state": page.evaluate("() => ({ activeTab: (document.querySelector('.settings-tab.active') || {}).dataset.settingsTab, activePage: (document.querySelector('.settings-page.active') || {}).dataset.settingsPage, stats: document.getElementById('cleanupStats').textContent, hasSave: !!document.getElementById('btnSaveCleanup'), hasCleanupBackups: !!document.getElementById('btnCleanupBackups'), hasCleanupCache: !!document.getElementById('btnCleanupCache'), hasShaderCache: !!document.querySelector('.settings-page.active #shaderState') })")})
         page.locator('#settingsTabs [data-settings-tab="about"]').click(); page.wait_for_timeout(350)
         page.screenshot(path=str(out / "19-settings-about-1180x790.png"))
         results.append({"shot": "19-settings-about-1180x790.png", "state": page.evaluate("() => ({ activeTab: (document.querySelector('.settings-tab.active') || {}).dataset.settingsTab, activePage: (document.querySelector('.settings-page.active') || {}).dataset.settingsPage, heading: (document.querySelector('.settings-page.active h3') || {}).textContent, repoButton: !!document.getElementById('btnOpenRepo') })")})
@@ -170,10 +170,10 @@ def main():
         elif shot.startswith("11-") and (not st.get("visible") or st.get("count") != 2 or st.get("labels") != ["启用此模组", "打开 Mod 目录"]): bad.append(r)
         elif shot.startswith("12-") and (not st.get("loginVisible") or st.get("mainHidden") or st.get("saveButton") != "保存并验证" or st.get("getKeyButton") != "获取 API Key" or not st.get("hasApiKeyInput") or not st.get("oldLoginButtonGone") or not st.get("oldCookieButtonGone")): bad.append(r)
         elif shot.startswith("13-") and (not st.get("dialog") or st.get("groups") != 2 or st.get("options") != 6 or st.get("active") != ["list:merge", "folder:merge"]): bad.append(r)
-        elif shot.startswith("18-") and (st.get("activeTab") != "cleanup" or st.get("activePage") != "cleanup" or not st.get("hasSave") or not st.get("hasCleanupBackups") or not st.get("hasCleanupCache") or "备份" not in (st.get("stats") or "")): bad.append(r)
+        elif shot.startswith("18-") and (st.get("activeTab") != "cleanup" or st.get("activePage") != "cleanup" or not st.get("hasSave") or not st.get("hasCleanupBackups") or not st.get("hasCleanupCache") or not st.get("hasShaderCache") or "备份" not in (st.get("stats") or "")): bad.append(r)
         elif shot.startswith("19-") and (st.get("activeTab") != "about" or st.get("activePage") != "about" or st.get("heading") != "关于" or not st.get("repoButton")): bad.append(r)
         elif shot.startswith("20-") and (not st.get("visible") or "正在导出诊断包" not in (st.get("label") or "")): bad.append(r)
-        elif shot.startswith("14-") and (not st.get("enabled") or not st.get("optionsVisible") or st.get("activeTab") != "developer" or st.get("activePage") != "developer" or st.get("tabs") != ["通用", "外观主题", "备份与缓存", "开发者", "关于"] or st.get("tiles") != 3 or not st.get("hasDeps") or not st.get("hasRebuild") or not st.get("hasSim")): bad.append(r)
+        elif shot.startswith("14-") and (not st.get("enabled") or not st.get("optionsVisible") or st.get("activeTab") != "developer" or st.get("activePage") != "developer" or st.get("tabs") != ["通用", "外观主题", "备份与缓存", "关于", "开发者"] or st.get("tiles") != 3 or not st.get("hasDeps") or not st.get("hasRebuild") or not st.get("hasSim")): bad.append(r)
     if bad or errors:
         print("BAD", json.dumps(bad, ensure_ascii=False)); return 1
     print("OK", len(results), "screenshots")

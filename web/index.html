@@ -252,8 +252,8 @@
             <button type="button" class="settings-tab active" data-settings-tab="general" role="tab" aria-selected="true">通用</button>
             <button type="button" class="settings-tab" data-settings-tab="appearance" role="tab" aria-selected="false">外观主题</button>
             <button type="button" class="settings-tab" data-settings-tab="cleanup" role="tab" aria-selected="false">备份与缓存</button>
-            <button type="button" class="settings-tab hidden" id="settingsTabDeveloper" data-settings-tab="developer" role="tab" aria-selected="false">开发者</button>
             <button type="button" class="settings-tab" data-settings-tab="about" role="tab" aria-selected="false">关于</button>
+            <button type="button" class="settings-tab hidden" id="settingsTabDeveloper" data-settings-tab="developer" role="tab" aria-selected="false">开发者</button>
           </div>
           <div class="settings-pages">
             <div class="settings-page active" data-settings-page="general" role="tabpanel">
@@ -293,14 +293,7 @@
                   <p class="muted small">停用会还原数据库并关闭自动装载；组件文件保留，随时可重新启用。安装/覆盖前自动备份被替换文件。</p>
                 </div>
 
-                <div class="panel">
-                  <h3>着色器缓存</h3>
-                  <div id="shaderState" class="kv-list"></div>
-                  <div class="btn-row">
-                    <button id="btnShaderBuild" class="btn accent">校验 / 重建缓存</button>
-                    <span class="muted small">启动游戏前会自动执行；失败不会阻止启动。</span>
-                  </div>
-                </div>
+
               </div>
             </div>
 
@@ -354,6 +347,14 @@
                     <button id="btnCleanupCache" class="btn">立即清理缓存</button>
                     <button id="btnOpenLauncherData" class="btn">打开启动器文件夹</button>
                     <span id="cleanupRunStatus" class="muted small"></span>
+                  </div>
+                </div>
+                <div class="panel">
+                  <h3>着色器缓存</h3>
+                  <div id="shaderState" class="kv-list"></div>
+                  <div class="btn-row">
+                    <button id="btnShaderBuild" class="btn accent">校验 / 重建缓存</button>
+                    <span class="muted small">启动游戏前会自动执行；失败不会阻止启动。</span>
                   </div>
                 </div>
               </div>
