@@ -98,6 +98,9 @@
     if (toggle) toggle.checked = state.devMode;
     const options = $('developerOptions');
     if (options) options.classList.toggle('hidden', !state.devMode);
+    const devTab = $('settingsTabDeveloper');
+    if (devTab) devTab.classList.toggle('hidden', !state.devMode);
+    if (!state.devMode && state.settingsTab === 'developer') setSettingsTab('general');
     if (notify) toast(state.devMode ? '开发者模式已开启' : '开发者模式已关闭');
   }
   const VIEW_META = {
@@ -151,6 +154,7 @@
     storageInfo: null,
     devMode: false,
     iconColor: 'theme',
+    settingsTab: 'general',
     // myMods: [],      // 模组库功能暂时停用
     // myModsData: null, // 模组库功能暂时停用
   };
@@ -871,13 +875,25 @@
   }
 
   /* ---------------- 设置 / DMF ---------------- */
+  function setSettingsTab(tab) {
+    if (tab === 'developer' && !state.devMode) tab = 'general';
+    if (!['general', 'appearance', 'cleanup', 'developer', 'about'].includes(tab)) tab = 'general';
+    state.settingsTab = tab;
+    document.querySelectorAll('.settings-tab').forEach((b) => {
+      const active = b.dataset.settingsTab === tab;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    document.querySelectorAll('.settings-page').forEach((p) => p.classList.toggle('active', p.dataset.settingsPage === tab));
+    if (tab === 'cleanup') loadStorageInfo();
+  }
   function renderSettings() {
     const s = state.status; if (!s) return;
     const input = $('gameDirInput');
     if (document.activeElement !== input) input.value = s.gameDir || '';
+    setSettingsTab(state.settingsTab || 'general');
     renderDmfSettingsOnly();
     loadShaderStatus();
-    loadStorageInfo();
     $('simState').textContent = s.simulatedGameRunning ? '当前：模拟运行中' : '';
   }
   function intField(id, fallback) {
@@ -1565,6 +1581,7 @@
 
   function bindEvents() {
     document.querySelectorAll('.nav-btn').forEach((b) => b.addEventListener('click', () => switchView(b.dataset.view)));
+    document.querySelectorAll('.settings-tab').forEach((b) => b.addEventListener('click', () => setSettingsTab(b.dataset.settingsTab)));
     document.querySelectorAll('.theme-swatch').forEach((b) => b.addEventListener('click', () => applyUiTheme(b.dataset.theme, true)));
     const iconThemeBtn = $('btnIconColorTheme');
     if (iconThemeBtn) iconThemeBtn.onclick = () => applyIconColor('theme', true);

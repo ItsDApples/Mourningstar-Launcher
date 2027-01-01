@@ -244,135 +244,161 @@
         </section>
 
         <section class="view" id="view-settings">
-          <div class="settings-grid">
-            <div class="panel appearance-panel">
-              <h3>外观主题</h3>
-              <p class="muted">沿用原来的六套主题色，界面改为浅色流体玻璃风格。选择后立即生效并记住。</p>
-              <div class="theme-swatches" id="themeSwatches" role="group" aria-label="主题色">
-                <button class="theme-swatch" data-theme="abyss" style="--sw-a:#3fbf7f;--sw-b:#0f9f70" aria-pressed="false"><span class="sw-dot"></span><span class="sw-label">深渊暗潮</span><span class="sw-sub">Emerald</span></button>
-                <button class="theme-swatch" data-theme="pleasure" style="--sw-a:#c77dff;--sw-b:#8b4dff" aria-pressed="false"><span class="sw-dot"></span><span class="sw-label">欢愉紫</span><span class="sw-sub">Amethyst</span></button>
-                <button class="theme-swatch" data-theme="plague" style="--sw-a:#9bbf3f;--sw-b:#6c9618" aria-pressed="false"><span class="sw-dot"></span><span class="sw-label">疫病绿</span><span class="sw-sub">Verdigris</span></button>
-                <button class="theme-swatch" data-theme="rage" style="--sw-a:#ff6b3d;--sw-b:#e04a1f" aria-pressed="false"><span class="sw-dot"></span><span class="sw-label">愤怒红</span><span class="sw-sub">Ember</span></button>
-                <button class="theme-swatch" data-theme="mystic" style="--sw-a:#5aa9ff;--sw-b:#0a84ff" aria-pressed="true"><span class="sw-dot"></span><span class="sw-label">神秘蓝</span><span class="sw-sub">Azure</span></button>
-                <button class="theme-swatch" data-theme="emperor" style="--sw-a:#ffc53d;--sw-b:#e5a512" aria-pressed="false"><span class="sw-dot"></span><span class="sw-label">帝皇金</span><span class="sw-sub">Gilded</span></button>
-              </div>
-              <div class="icon-color-row">
-                <div class="icon-color-label"><strong>应用内 Logo 颜色</strong><span>Logo 跟随主题或自定义颜色；软件/任务栏图标固定为蓝色</span></div>
-                <div class="icon-color-actions">
-                  <button id="btnIconColorTheme" class="btn small accent" title="Logo 跟随当前主题色">跟随主题</button>
-                  <label class="icon-color-picker" title="选择自定义图标颜色">
-                    <input id="iconColorPicker" type="color" value="#0a84ff" aria-label="自定义图标颜色">
-                    <span>自定义颜色</span>
-                  </label>
+          <div class="settings-tabs" id="settingsTabs" role="tablist" aria-label="设置分类">
+            <button type="button" class="settings-tab active" data-settings-tab="general" role="tab" aria-selected="true">通用</button>
+            <button type="button" class="settings-tab" data-settings-tab="appearance" role="tab" aria-selected="false">外观主题</button>
+            <button type="button" class="settings-tab" data-settings-tab="cleanup" role="tab" aria-selected="false">备份与缓存</button>
+            <button type="button" class="settings-tab hidden" id="settingsTabDeveloper" data-settings-tab="developer" role="tab" aria-selected="false">开发者</button>
+            <button type="button" class="settings-tab" data-settings-tab="about" role="tab" aria-selected="false">关于</button>
+          </div>
+          <div class="settings-pages">
+            <div class="settings-page active" data-settings-page="general" role="tabpanel">
+              <div class="settings-grid">
+                <div class="panel developer-toggle-panel">
+                  <div class="switch-row">
+                    <div>
+                      <h3>开发者模式</h3>
+                      <p class="muted small">开启后顶部显示「开发者」页面：依赖检查、重建清单、测试与模拟。设置会被记住。</p>
+                    </div>
+                    <label class="switch" title="开发者模式">
+                      <input id="devModeToggle" type="checkbox">
+                      <span class="switch-slider"></span>
+                    </label>
+                  </div>
+                </div>
+
+                <div class="panel">
+                  <h3>游戏目录</h3>
+                  <p class="muted">选择包含 <code>bundle</code> 或 <code>Mods</code> 的那一层文件夹。</p>
+                  <div class="field-row">
+                    <input id="gameDirInput" type="text" class="mono" placeholder="尚未找到游戏目录" spellcheck="false">
+                    <button id="btnDetectDir" class="btn">自动识别</button>
+                    <button id="btnPickDir" class="btn accent">选择文件夹</button>
+                  </div>
+                  <div id="dirCandidates" class="dir-candidates"></div>
+                </div>
+
+                <div class="panel">
+                  <h3>DMF 组件</h3>
+                  <div id="dmfSettingsState" class="kv-list"></div>
+                  <div class="btn-row">
+                    <button id="btnInstallDmf" class="btn accent">安装 / 启用 DMF</button>
+                    <button id="btnOverwriteDmf" class="btn">覆盖安装</button>
+                    <button id="btnDisableDmf" class="btn danger-ghost">停用 Mod 系统</button>
+                  </div>
+                  <p class="muted small">停用会还原数据库并关闭自动装载；组件文件保留，随时可重新启用。安装/覆盖前自动备份被替换文件。</p>
+                </div>
+
+                <div class="panel">
+                  <h3>着色器缓存</h3>
+                  <div id="shaderState" class="kv-list"></div>
+                  <div class="btn-row">
+                    <button id="btnShaderBuild" class="btn accent">校验 / 重建缓存</button>
+                    <span class="muted small">启动游戏前会自动执行；失败不会阻止启动。</span>
+                  </div>
                 </div>
               </div>
             </div>
 
-            <div class="panel developer-toggle-panel">
-              <div class="switch-row">
-                <div>
-                  <h3>开发者模式</h3>
-                  <p class="muted small">开启后在下方显示「开发者选项」：依赖检查、重建清单、测试与模拟。设置会被记住。</p>
-                </div>
-                <label class="switch" title="开发者模式">
-                  <input id="devModeToggle" type="checkbox">
-                  <span class="switch-slider"></span>
-                </label>
-              </div>
-            </div>
-
-            <div id="developerOptions" class="developer-options hidden">
-              <div class="panel dev-panel">
-                <h3>依赖检查</h3>
-                <p class="muted small">手动检查缺依赖、依赖未启用、加载顺序和循环依赖。每次启动应用也会自动执行一次检查。</p>
-                <div class="btn-row"><button id="btnDepsCheck" class="btn accent" title="检查缺依赖、未启用依赖、加载顺序与循环依赖">立即检查</button></div>
-              </div>
-              <div class="panel dev-panel">
-                <h3>重建清单</h3>
-                <p class="muted small">按磁盘现状重建 <code>mod_load_order.txt</code>：保留现存模组的启停与备注，清理幽灵条目，写前自动备份。</p>
-                <div class="btn-row"><button id="btnRebuild" class="btn accent" title="按磁盘现状重建加载清单，写前自动备份">重建清单</button></div>
-              </div>
-              <div class="panel dev-panel">
-                <h3>测试与模拟</h3>
-                <p class="muted small">无需真开游戏，即可测试「游戏运行中锁定编辑」等行为。</p>
-                <div class="btn-row">
-                  <button id="btnSimOn" class="btn accent">模拟游戏运行</button>
-                  <button id="btnSimOff" class="btn">停止模拟</button>
-                  <span id="simState" class="muted small"></span>
+            <div class="settings-page" data-settings-page="appearance" role="tabpanel">
+              <div class="settings-grid">
+                <div class="panel appearance-panel">
+                  <h3>外观主题</h3>
+                  <p class="muted">沿用原来的六套主题色，界面改为浅色流体玻璃风格。选择后立即生效并记住。</p>
+                  <div class="theme-swatches" id="themeSwatches" role="group" aria-label="主题色">
+                    <button class="theme-swatch" data-theme="abyss" style="--sw-a:#3fbf7f;--sw-b:#0f9f70" aria-pressed="false"><span class="sw-dot"></span><span class="sw-label">深渊暗潮</span><span class="sw-sub">Emerald</span></button>
+                    <button class="theme-swatch" data-theme="pleasure" style="--sw-a:#c77dff;--sw-b:#8b4dff" aria-pressed="false"><span class="sw-dot"></span><span class="sw-label">欢愉紫</span><span class="sw-sub">Amethyst</span></button>
+                    <button class="theme-swatch" data-theme="plague" style="--sw-a:#9bbf3f;--sw-b:#6c9618" aria-pressed="false"><span class="sw-dot"></span><span class="sw-label">疫病绿</span><span class="sw-sub">Verdigris</span></button>
+                    <button class="theme-swatch" data-theme="rage" style="--sw-a:#ff6b3d;--sw-b:#e04a1f" aria-pressed="false"><span class="sw-dot"></span><span class="sw-label">愤怒红</span><span class="sw-sub">Ember</span></button>
+                    <button class="theme-swatch" data-theme="mystic" style="--sw-a:#5aa9ff;--sw-b:#0a84ff" aria-pressed="true"><span class="sw-dot"></span><span class="sw-label">神秘蓝</span><span class="sw-sub">Azure</span></button>
+                    <button class="theme-swatch" data-theme="emperor" style="--sw-a:#ffc53d;--sw-b:#e5a512" aria-pressed="false"><span class="sw-dot"></span><span class="sw-label">帝皇金</span><span class="sw-sub">Gilded</span></button>
+                  </div>
+                  <div class="icon-color-row">
+                    <div class="icon-color-label"><strong>应用内 Logo 颜色</strong><span>Logo 跟随主题或自定义颜色；软件/任务栏图标固定为蓝色</span></div>
+                    <div class="icon-color-actions">
+                      <button id="btnIconColorTheme" class="btn small accent" title="Logo 跟随当前主题色">跟随主题</button>
+                      <label class="icon-color-picker" title="选择自定义图标颜色">
+                        <input id="iconColorPicker" type="color" value="#0a84ff" aria-label="自定义图标颜色">
+                        <span>自定义颜色</span>
+                      </label>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
 
-            <div class="panel">
-              <h3>游戏目录</h3>
-              <p class="muted">选择包含 <code>bundle</code> 或 <code>Mods</code> 的那一层文件夹。</p>
-              <div class="field-row">
-                <input id="gameDirInput" type="text" class="mono" placeholder="尚未找到游戏目录" spellcheck="false">
-                <button id="btnDetectDir" class="btn">自动识别</button>
-                <button id="btnPickDir" class="btn accent">选择文件夹</button>
-              </div>
-              <div id="dirCandidates" class="dir-candidates"></div>
-            </div>
-
-            <div class="panel">
-              <h3>DMF 组件</h3>
-              <div id="dmfSettingsState" class="kv-list"></div>
-              <div class="btn-row">
-                <button id="btnInstallDmf" class="btn accent">安装 / 启用 DMF</button>
-                <button id="btnOverwriteDmf" class="btn">覆盖安装</button>
-                <button id="btnDisableDmf" class="btn danger-ghost">停用 Mod 系统</button>
-              </div>
-              <p class="muted small">停用会还原数据库并关闭自动装载；组件文件保留，随时可重新启用。安装/覆盖前自动备份被替换文件。</p>
-            </div>
-
-            <div class="panel">
-              <h3>着色器缓存</h3>
-              <div id="shaderState" class="kv-list"></div>
-              <div class="btn-row">
-                <button id="btnShaderBuild" class="btn accent">校验 / 重建缓存</button>
-                <span class="muted small">启动游戏前会自动执行；失败不会阻止启动。</span>
+            <div class="settings-page" data-settings-page="cleanup" role="tabpanel">
+              <div class="settings-grid">
+                <div class="panel cleanup-panel">
+                  <h3>备份与缓存清理</h3>
+                  <p class="muted small">所有备份统一放在启动器自己的数据目录下：<code id="storageBackupDir">—</code>。清理操作只处理启动器的备份/下载缓存与着色器缓存，不会删除游戏 Mods 或导出文件。</p>
+                  <div class="cleanup-stats" id="cleanupStats">正在读取备份与缓存占用…</div>
+                  <div class="cleanup-row">
+                    <label class="switch"><input id="cleanupEnabled" type="checkbox"><span class="switch-slider"></span></label>
+                    <div><strong>定期自动清理</strong><span class="muted small">启动时及运行期间按间隔检查；只删除超过保留天数和数量/容量上限的旧备份，以及超过缓存保留天数的下载/着色器缓存。</span></div>
+                  </div>
+                  <div class="cleanup-grid">
+                    <label>清理间隔（天）<input id="cleanupIntervalDays" type="number" min="1" max="365" value="7"></label>
+                    <label>备份保留（天）<input id="backupRetentionDays" type="number" min="1" max="3650" value="30"></label>
+                    <label>缓存保留（天）<input id="cacheRetentionDays" type="number" min="1" max="3650" value="14"></label>
+                    <label>每类备份最多（个）<input id="backupMaxPerType" type="number" min="1" max="1000" value="10"></label>
+                    <label>备份总容量上限（MB）<input id="backupMaxTotalMb" type="number" min="32" max="102400" value="2048"></label>
+                  </div>
+                  <div class="btn-row cleanup-actions">
+                    <button id="btnSaveCleanup" class="btn accent">保存清理设置</button>
+                    <button id="btnCleanupBackups" class="btn">立即清理备份</button>
+                    <button id="btnCleanupCache" class="btn">立即清理缓存</button>
+                    <button id="btnOpenLauncherData" class="btn">打开启动器文件夹</button>
+                    <span id="cleanupRunStatus" class="muted small"></span>
+                  </div>
+                </div>
               </div>
             </div>
 
-            <div class="panel cleanup-panel">
-              <h3>备份与缓存清理</h3>
-              <p class="muted small">所有备份统一放在启动器自己的数据目录下：<code id="storageBackupDir">—</code>。清理操作只处理启动器的备份/下载缓存与着色器缓存，不会删除游戏 Mods 或导出文件。</p>
-              <div class="cleanup-stats" id="cleanupStats">正在读取备份与缓存占用…</div>
-              <div class="cleanup-row">
-                <label class="switch"><input id="cleanupEnabled" type="checkbox"><span class="switch-slider"></span></label>
-                <div><strong>定期自动清理</strong><span class="muted small">启动时及运行期间按间隔检查；只删除超过保留天数和数量/容量上限的旧备份，以及超过缓存保留天数的下载/着色器缓存。</span></div>
-              </div>
-              <div class="cleanup-grid">
-                <label>清理间隔（天）<input id="cleanupIntervalDays" type="number" min="1" max="365" value="7"></label>
-                <label>备份保留（天）<input id="backupRetentionDays" type="number" min="1" max="3650" value="30"></label>
-                <label>缓存保留（天）<input id="cacheRetentionDays" type="number" min="1" max="3650" value="14"></label>
-                <label>每类备份最多（个）<input id="backupMaxPerType" type="number" min="1" max="1000" value="10"></label>
-                <label>备份总容量上限（MB）<input id="backupMaxTotalMb" type="number" min="32" max="102400" value="2048"></label>
-              </div>
-              <div class="btn-row cleanup-actions">
-                <button id="btnSaveCleanup" class="btn accent">保存清理设置</button>
-                <button id="btnCleanupBackups" class="btn">立即清理备份</button>
-                <button id="btnCleanupCache" class="btn">立即清理缓存</button>
-                <button id="btnOpenLauncherData" class="btn">打开启动器文件夹</button>
-                <span id="cleanupRunStatus" class="muted small"></span>
+            <div class="settings-page" data-settings-page="developer" role="tabpanel">
+              <div id="developerOptions" class="developer-options hidden">
+                <div class="panel dev-panel">
+                  <h3>依赖检查</h3>
+                  <p class="muted small">手动检查缺依赖、依赖未启用、加载顺序和循环依赖。每次启动应用也会自动执行一次检查。</p>
+                  <div class="btn-row"><button id="btnDepsCheck" class="btn accent" title="检查缺依赖、未启用依赖、加载顺序与循环依赖">立即检查</button></div>
+                </div>
+                <div class="panel dev-panel">
+                  <h3>重建清单</h3>
+                  <p class="muted small">按磁盘现状重建 <code>mod_load_order.txt</code>：保留现存模组的启停与备注，清理幽灵条目，写前自动备份。</p>
+                  <div class="btn-row"><button id="btnRebuild" class="btn accent" title="按磁盘现状重建加载清单，写前自动备份">重建清单</button></div>
+                </div>
+                <div class="panel dev-panel">
+                  <h3>测试与模拟</h3>
+                  <p class="muted small">无需真开游戏，即可测试「游戏运行中锁定编辑」等行为。</p>
+                  <div class="btn-row">
+                    <button id="btnSimOn" class="btn accent">模拟游戏运行</button>
+                    <button id="btnSimOff" class="btn">停止模拟</button>
+                    <span id="simState" class="muted small"></span>
+                  </div>
+                </div>
               </div>
             </div>
 
-            <div class="panel">
-              <h3>数据与关于</h3>
-              <div class="kv-list">
-                <div><span class="k">数据目录</span><span class="v mono" id="dataDirText">—</span></div>
-                <div><span class="k">版本</span><span class="v" id="aboutVersion">—</span></div>
-                <div><span class="k">技术栈</span><span class="v" id="aboutEngine">Tauri 2 + C#/.NET 8</span></div>
-              </div>
-              <div class="btn-row">
-                <button id="btnOpenData" class="btn">打开数据目录</button>
-                <button id="btnOpenBackups" class="btn">打开备份目录</button>
-                <button id="btnOpenExports" class="btn">打开导出目录</button>
-              </div>
-              <p class="muted small">哀星启动器 · Mourningstar-Warhammer40k-Darktide-Launcher。采用 PolyForm Noncommercial License 1.0.0，禁止商业用途。</p>
-              <div class="btn-row">
-                <button id="btnOpenRepo" class="btn">打开仓库主页</button>
+            <div class="settings-page" data-settings-page="about" role="tabpanel">
+              <div class="settings-grid">
+                <div class="panel">
+                  <h3>关于</h3>
+                  <div class="kv-list">
+                    <div><span class="k">项目</span><span class="v">哀星启动器 · Mourningstar</span></div>
+                    <div><span class="k">数据目录</span><span class="v mono" id="dataDirText">—</span></div>
+                    <div><span class="k">版本</span><span class="v" id="aboutVersion">—</span></div>
+                    <div><span class="k">技术栈</span><span class="v" id="aboutEngine">Tauri 2 + C#/.NET 8</span></div>
+                  </div>
+                  <div class="btn-row">
+                    <button id="btnOpenData" class="btn">打开数据目录</button>
+                    <button id="btnOpenBackups" class="btn">打开备份目录</button>
+                    <button id="btnOpenExports" class="btn">打开导出目录</button>
+                  </div>
+                  <p class="muted small">哀星启动器 · Mourningstar-Warhammer40k-Darktide-Launcher。采用 PolyForm Noncommercial License 1.0.0，禁止商业用途。</p>
+                  <div class="btn-row">
+                    <button id="btnOpenRepo" class="btn">打开仓库主页</button>
+                  </div>
+                </div>
               </div>
             </div>
           </div>

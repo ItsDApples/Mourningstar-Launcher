@@ -353,6 +353,15 @@ input[type="checkbox"] { accent-color: var(--accent-strong); width: 15px; height
 
 /* ---------------- Settings & themes ---------------- */
 .settings-grid { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(370px, 1fr)); gap: 15px; align-content: start; padding: 2px 2px 22px; }
+.settings-tabs { flex-shrink: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 5px; padding: 5px; margin: 0 0 12px; border-radius: 17px; background: rgba(255,255,255,.58); border: 1px solid rgba(255,255,255,.72); box-shadow: var(--shadow-soft); }
+.settings-tab { border: 0; background: transparent; padding: 8px 17px; border-radius: 12px; color: var(--ink-2); font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; transition: background-color .18s ease, color .18s ease, box-shadow .2s ease, transform .2s var(--ease-spring); }
+.settings-tab:hover { color: var(--ink); background: rgba(255,255,255,.7); }
+.settings-tab:active { transform: scale(.97); }
+.settings-tab.active { color: var(--accent-deep); background: linear-gradient(150deg, #fff, rgba(var(--accent-rgb), .14)); box-shadow: 0 5px 14px -10px rgba(35,52,89,.35), inset 0 0 0 1px rgba(var(--accent-rgb), .24); }
+.settings-pages { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.settings-page { display: none; flex: 1; min-height: 0; flex-direction: column; }
+.settings-page.active { display: flex; animation: view-in .2s var(--ease-out) both; }
+.settings-page .settings-grid { flex: 1; }
 .panel { background: linear-gradient(160deg, rgba(255,255,255,.95), rgba(255,255,255,.77)); border: 1px solid rgba(255,255,255,.9); border-radius: var(--radius-lg); padding: 20px; display: flex; flex-direction: column; gap: 12px; min-width: 0; box-shadow: var(--shadow-card); }
 .panel h3 { margin: 0; font-size: 15.5px; font-weight: 750; letter-spacing: -.015em; color: var(--ink); }
 .panel p { margin: 0; line-height: 1.72; font-size: 12.5px; }

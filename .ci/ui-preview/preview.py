@@ -99,6 +99,7 @@ def main():
         page.locator('#nmClose').click(); page.wait_for_timeout(250)
         # Switch one of the six original accent themes and verify it applies + persists in the page
         page.locator('.nav-btn[data-view="settings"]').click(); page.wait_for_timeout(450)
+        page.locator('#settingsTabs [data-settings-tab="appearance"]').click(); page.wait_for_timeout(300)
         page.locator('.theme-swatch[data-theme="rage"]').click(); page.wait_for_timeout(650)
         page.screenshot(path=str(out / "08-settings-rage-theme-1180x790.png"))
         results.append({"shot": "08-settings-rage-theme-1180x790.png", "state": page.evaluate("() => ({ theme: document.documentElement.dataset.theme, active: document.querySelectorAll('.theme-swatch.active').length, stored: localStorage.getItem('dmm_ui_theme_v2') })")})
@@ -108,6 +109,13 @@ def main():
         page.screenshot(path=str(out / "17-icon-color-custom-1180x790.png"))
         results.append({"shot": "17-icon-color-custom-1180x790.png", "state": page.evaluate("() => ({ iconColor: getComputedStyle(document.querySelector('.brand-mark')).backgroundColor, stored: localStorage.getItem('dmm_brand_icon_color_v1'), followPressed: document.getElementById('btnIconColorTheme').getAttribute('aria-pressed') })")})
         page.locator('#btnIconColorTheme').click(); page.wait_for_timeout(200)
+        # Cleanup page has its own top tab, with backup/cache info and controls
+        page.locator('#settingsTabs [data-settings-tab="cleanup"]').click(); page.wait_for_timeout(500)
+        page.screenshot(path=str(out / "18-settings-cleanup-1180x790.png"))
+        results.append({"shot": "18-settings-cleanup-1180x790.png", "state": page.evaluate("() => ({ activeTab: (document.querySelector('.settings-tab.active') || {}).dataset.settingsTab, activePage: (document.querySelector('.settings-page.active') || {}).dataset.settingsPage, stats: document.getElementById('cleanupStats').textContent, hasSave: !!document.getElementById('btnSaveCleanup'), hasCleanupBackups: !!document.getElementById('btnCleanupBackups'), hasCleanupCache: !!document.getElementById('btnCleanupCache') })")})
+        page.locator('#settingsTabs [data-settings-tab="about"]').click(); page.wait_for_timeout(350)
+        page.screenshot(path=str(out / "19-settings-about-1180x790.png"))
+        results.append({"shot": "19-settings-about-1180x790.png", "state": page.evaluate("() => ({ activeTab: (document.querySelector('.settings-tab.active') || {}).dataset.settingsTab, activePage: (document.querySelector('.settings-page.active') || {}).dataset.settingsPage, heading: (document.querySelector('.settings-page.active h3') || {}).textContent, repoButton: !!document.getElementById('btnOpenRepo') })")})
         page.locator('.nav-btn[data-view="mods"]').click(); page.wait_for_timeout(600)
         page.screenshot(path=str(out / "09-mods-rage-theme-1180x790.png"))
         results.append({"shot": "09-mods-rage-theme-1180x790.png", "state": page.evaluate("() => ({ theme: document.documentElement.dataset.theme, active: (document.querySelector('.view.active') || {}).id })")})
@@ -131,9 +139,11 @@ def main():
         # Developer mode reveals dependency check, rebuild-order and test/simulate tiles in Settings
         page.keyboard.press("Escape"); page.wait_for_timeout(200)
         page.locator('.nav-btn[data-view="settings"]').click(); page.wait_for_timeout(450)
+        page.locator('#settingsTabs [data-settings-tab="general"]').click(); page.wait_for_timeout(250)
         page.locator('.developer-toggle-panel .switch').click(); page.wait_for_timeout(500)
+        page.locator('#settingsTabs [data-settings-tab="developer"]').click(); page.wait_for_timeout(350)
         page.screenshot(path=str(out / "14-developer-mode-1180x790.png"))
-        results.append({"shot": "14-developer-mode-1180x790.png", "state": page.evaluate("() => ({ enabled: document.getElementById('devModeToggle').checked, optionsVisible: !document.getElementById('developerOptions').classList.contains('hidden'), tiles: document.querySelectorAll('#developerOptions .dev-panel').length, hasDeps: !!document.querySelector('#developerOptions #btnDepsCheck'), hasRebuild: !!document.querySelector('#developerOptions #btnRebuild'), hasSim: !!document.querySelector('#developerOptions #btnSimOn') })")})
+        results.append({"shot": "14-developer-mode-1180x790.png", "state": page.evaluate("() => ({ enabled: document.getElementById('devModeToggle').checked, optionsVisible: !document.getElementById('developerOptions').classList.contains('hidden'), activeTab: (document.querySelector('.settings-tab.active') || {}).dataset.settingsTab, activePage: (document.querySelector('.settings-page.active') || {}).dataset.settingsPage, tabs: Array.from(document.querySelectorAll('.settings-tab:not(.hidden)')).map(b => b.textContent), tiles: document.querySelectorAll('#developerOptions .dev-panel').length, hasDeps: !!document.querySelector('#developerOptions #btnDepsCheck'), hasRebuild: !!document.querySelector('#developerOptions #btnRebuild'), hasSim: !!document.querySelector('#developerOptions #btnSimOn') })")})
         browser.close()
     (out / "preview-report.json").write_text(json.dumps({"results": results, "errors": errors}, ensure_ascii=False, indent=2), encoding="utf-8")
     server.shutdown()
@@ -155,7 +165,9 @@ def main():
         elif shot.startswith("11-") and (not st.get("visible") or st.get("count") != 2 or st.get("labels") != ["启用此模组", "打开 Mod 目录"]): bad.append(r)
         elif shot.startswith("12-") and (not st.get("loginVisible") or st.get("mainHidden") or st.get("saveButton") != "保存并验证" or st.get("getKeyButton") != "获取 API Key" or not st.get("hasApiKeyInput") or not st.get("oldLoginButtonGone") or not st.get("oldCookieButtonGone")): bad.append(r)
         elif shot.startswith("13-") and (not st.get("dialog") or st.get("groups") != 2 or st.get("options") != 6 or st.get("active") != ["list:merge", "folder:merge"]): bad.append(r)
-        elif shot.startswith("14-") and (not st.get("enabled") or not st.get("optionsVisible") or st.get("tiles") != 3 or not st.get("hasDeps") or not st.get("hasRebuild") or not st.get("hasSim")): bad.append(r)
+        elif shot.startswith("18-") and (st.get("activeTab") != "cleanup" or st.get("activePage") != "cleanup" or not st.get("hasSave") or not st.get("hasCleanupBackups") or not st.get("hasCleanupCache") or "备份" not in (st.get("stats") or "")): bad.append(r)
+        elif shot.startswith("19-") and (st.get("activeTab") != "about" or st.get("activePage") != "about" or st.get("heading") != "关于" or not st.get("repoButton")): bad.append(r)
+        elif shot.startswith("14-") and (not st.get("enabled") or not st.get("optionsVisible") or st.get("activeTab") != "developer" or st.get("activePage") != "developer" or st.get("tabs") != ["通用", "外观主题", "备份与缓存", "开发者", "关于"] or st.get("tiles") != 3 or not st.get("hasDeps") or not st.get("hasRebuild") or not st.get("hasSim")): bad.append(r)
     if bad or errors:
         print("BAD", json.dumps(bad, ensure_ascii=False)); return 1
     print("OK", len(results), "screenshots")
