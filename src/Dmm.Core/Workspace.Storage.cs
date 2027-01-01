@@ -99,7 +99,6 @@ public sealed partial class Workspace
         var retentionDays = Math.Clamp(Config.CacheRetentionDays, 1, 3650);
         var cutoff = DateTime.UtcNow.AddDays(-retentionDays);
         var activeThreshold = DateTime.UtcNow.AddMinutes(-10);
-        if (includeShaderCache)
         try
         {
             if (Directory.Exists(NexusDownloadsDir))
@@ -121,6 +120,7 @@ public sealed partial class Workspace
             }
         }
         catch { }
+        if (includeShaderCache)
         try
         {
             var shader = ShaderPaths().Output;
