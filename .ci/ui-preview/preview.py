@@ -68,6 +68,8 @@ def main():
             hasCheckUpdatesButton: !!document.querySelector('.toolbar #btnCheckModUpdates'),
             brandMark: !!document.querySelector('.brand .brand-mark'),
             iconColorControls: !!document.getElementById('iconColorPicker'),
+            libraryNav: !!document.querySelector('.nav-btn[data-view="library"]'),
+            libraryView: !!document.getElementById('view-library'),
             stats: document.getElementById('stats').textContent,
             calls: window.__PREVIEW_CALLS__.slice()
         })""")})
@@ -109,10 +111,7 @@ def main():
         page.locator('.nav-btn[data-view="mods"]').click(); page.wait_for_timeout(600)
         page.screenshot(path=str(out / "09-mods-rage-theme-1180x790.png"))
         results.append({"shot": "09-mods-rage-theme-1180x790.png", "state": page.evaluate("() => ({ theme: document.documentElement.dataset.theme, active: (document.querySelector('.view.active') || {}).id })")})
-        page.locator('.nav-btn[data-view="library"]').click(); page.wait_for_timeout(550)
-        page.screenshot(path=str(out / "10-library-1180x790.png"))
-        results.append({"shot": "10-library-1180x790.png", "state": page.evaluate("() => ({ active: (document.querySelector('.view.active') || {}).id, cards: document.querySelectorAll('#libraryList .library-card').length, summary: document.getElementById('librarySummary').textContent })")})
-        # Mod row right-click custom menu (3 actions, native browser menu suppressed)
+        # Mod row right-click custom menu (library action temporarily disabled; 2 actions remain)
         page.locator('.nav-btn[data-view="mods"]').click(); page.wait_for_timeout(450)
         page.locator('.mod-row[data-name="AutoLoot"]').first.click(button="right"); page.wait_for_timeout(350)
         page.screenshot(path=str(out / "11-context-menu-1180x790.png"))
@@ -145,7 +144,7 @@ def main():
         st = r.get("state", {})
         if st.get("countOn") not in (None, "8"):
             bad.append(r); continue
-        if shot.startswith("01-") and (st.get("detailTitle") != "增强武器信息" or st.get("noteLabel") != "备注" or st.get("toolbarHasDevButtons") or not st.get("updateBanner") or st.get("updateChips") != 2 or not st.get("hasCheckUpdatesButton") or not st.get("brandMark") or not st.get("iconColorControls") or (st.get("calls") or []).count("nexus_check_installed_start") != 1): bad.append(r)
+        if shot.startswith("01-") and (st.get("detailTitle") != "增强武器信息" or st.get("noteLabel") != "备注" or st.get("toolbarHasDevButtons") or not st.get("updateBanner") or st.get("updateChips") != 2 or not st.get("hasCheckUpdatesButton") or not st.get("brandMark") or not st.get("iconColorControls") or st.get("libraryNav") or st.get("libraryView") or (st.get("calls") or []).count("nexus_check_installed_start") != 1): bad.append(r)
         elif shot.startswith("15-") and (not st.get("dialog") or st.get("items") != 2 or st.get("checked") != 2 or st.get("detail") != 2 or "更新所选（2）" not in (st.get("confirmText") or "") or "已选择 2 / 2" not in (st.get("selectedText") or "")): bad.append(r)
         elif shot.startswith("06-") and st.get("cards") != 6: bad.append(r)
         elif shot.startswith("16-") and (not st.get("dialog") or st.get("switches") != 2 or not st.get("autoCheck") or st.get("autoInstall") or not st.get("inlinePanelGone")): bad.append(r)
@@ -153,8 +152,7 @@ def main():
         elif shot.startswith("08-") and (st.get("theme") != "rage" or st.get("active") != 1 or st.get("stored") != "rage"): bad.append(r)
         elif shot.startswith("17-") and (st.get("iconColor") != "rgb(255, 45, 85)" or st.get("stored") != "#ff2d55" or st.get("followPressed") != "false"): bad.append(r)
         elif shot.startswith("09-") and (st.get("theme") != "rage" or st.get("active") != "view-mods"): bad.append(r)
-        elif shot.startswith("10-") and (st.get("active") != "view-library" or st.get("cards") != 2): bad.append(r)
-        elif shot.startswith("11-") and (not st.get("visible") or st.get("count") != 3 or st.get("labels") != ["启用此模组", "收入管理器库", "打开 Mod 目录"]): bad.append(r)
+        elif shot.startswith("11-") and (not st.get("visible") or st.get("count") != 2 or st.get("labels") != ["启用此模组", "打开 Mod 目录"]): bad.append(r)
         elif shot.startswith("12-") and (not st.get("loginVisible") or not st.get("mainHidden") or st.get("startButton") != "打开 Nexus 登录窗口" or st.get("hasApiKeyInput")): bad.append(r)
         elif shot.startswith("13-") and (not st.get("dialog") or st.get("groups") != 2 or st.get("options") != 6 or st.get("active") != ["list:merge", "folder:merge"]): bad.append(r)
         elif shot.startswith("14-") and (not st.get("enabled") or not st.get("optionsVisible") or st.get("tiles") != 3 or not st.get("hasDeps") or not st.get("hasRebuild") or not st.get("hasSim")): bad.append(r)

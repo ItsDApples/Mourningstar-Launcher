@@ -108,7 +108,7 @@
   const VIEW_META = {
     mods: ['模组', '管理启停与加载顺序'],
     profiles: ['预设', '整套启停 + 顺序快照，一键切换'],
-    library: ['管理器库', '自己的 Mod 收进库、更新副本、随时部署回游戏'],
+    // library: ['管理器库', '自己的 Mod 收进库、更新副本、随时部署回游戏'], // 模组库功能暂时停用
     backups: ['备份', '导入、替换、恢复前自动留档，可随时找回'],
     logs: ['日志', '读取最新控制台日志并标记错误 / 警告'],
     nexus: ['Nexus 发现', '搜索、下载并自动更新 Nexus Mods 上的暗潮模组'],
@@ -153,8 +153,8 @@
     autoCheckStarted: false,
     devMode: false,
     iconColor: 'theme',
-    myMods: [],
-    myModsData: null,
+    // myMods: [],      // 模组库功能暂时停用
+    // myModsData: null, // 模组库功能暂时停用
   };
 
   let dragName = null;
@@ -282,16 +282,16 @@
   async function refreshAll(showToast = false) {
     try {
       state.busy = true;
-      const [status, payload, deps, myState] = await Promise.all([
+      const [status, payload, deps] = await Promise.all([
         rpc('status'), rpc('get_mods'),
         rpc('check_deps').catch(() => ({ ok: true, errors: 0, warnings: 0, total: 0, issues: [] })),
-        rpc('my_mods_list').catch(() => null),
+        // rpc('my_mods_list').catch(() => null), // 模组库功能暂时停用
       ]);
       state.status = status;
       state.mods = payload.mods || [];
       state.deps = deps;
-      state.myModsData = myState && myState.ok ? myState : { ok: true, names: [], mods: [] };
-      state.myMods = (state.myModsData.names || []).slice();
+      // state.myModsData = myState && myState.ok ? myState : { ok: true, names: [], mods: [] }; // 模组库功能暂时停用
+      // state.myMods = (state.myModsData.names || []).slice(); // 模组库功能暂时停用
       state.enabledOrder = state.mods.filter((m) => m.enabled).sort((a, b) => (a.order || 0) - (b.order || 0)).map((m) => m.name);
       state.savedOrder = [...state.enabledOrder];
       if (state.selected && !state.mods.some((m) => m.name === state.selected)) state.selected = null;
@@ -301,7 +301,7 @@
       renderMods();
       renderDetail();
       renderDepsBar();
-      if (state.view === 'library') renderLibrary();
+      // if (state.view === 'library') renderLibrary(); // 模组库功能暂时停用
       if (state.view === 'settings') renderSettings();
       if (showToast) toast('已刷新', 'ok');
     } catch (e) {
@@ -529,7 +529,7 @@
     const idx = state.enabledOrder.indexOf(m.name);
     const deps = (m.dependencies || []).filter(Boolean);
     const depIssues = depIssuesFor(m.name);
-    const isMine = state.myMods.includes(m.name);
+    // const isMine = state.myMods.includes(m.name); // 模组库功能暂时停用
     pane.innerHTML = `
       <div class="detail-head">
         <h3>${esc(m.displayName || m.name)}</h3>
@@ -554,12 +554,14 @@
       </div>
       <div class="detail-actions">
         <button class="btn small" id="btnToggleDetail">${on ? '停用此模组' : '启用此模组'}</button>
+        ${/* 模组库功能暂时停用：
         <button class="btn small ${isMine ? 'danger-ghost' : 'accent'}" id="btnMyMod" title="${isMine ? '只删除管理器库里的副本并取消标记，不影响游戏 Mods 目录' : '把当前版本的 Mod 复制进管理器库，方便以后部署回来'}">${isMine ? '移出管理器库' : '收入管理器库'}</button>
+        */ ''}
         <button class="btn small" id="btnOpenModsFolder">打开 Mods 目录</button>
       </div>`;
     $('btnToggleDetail').onclick = () => toggleLocal(m.name);
     $('btnOpenModsFolder').onclick = () => rpc('open_folder', { which: 'mods' }).catch(showErr);
-    $('btnMyMod').onclick = () => toggleMyModStatus(m.name);
+    // $('btnMyMod').onclick = () => toggleMyModStatus(m.name); // 模组库功能暂时停用
     const noteInput = $('noteInput');
     noteInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') noteInput.blur(); });
     noteInput.addEventListener('change', async () => {
@@ -574,6 +576,7 @@
     });
   }
 
+  /* 模组库功能暂时停用：
   async function toggleMyModStatus(name) {
     const m = modByName(name);
     if (!m) return;
@@ -593,6 +596,7 @@
       if (state.view === 'library') await loadLibrary();
     } catch (e) { showErr(e); }
   }
+  */
 
   function closeModContextMenu() {
     const menu = $('modContextMenu');
@@ -607,11 +611,11 @@
     closeModContextMenu();
     const menu = $('modContextMenu');
     const on = state.enabledOrder.includes(name);
-    const mine = state.myMods.includes(name);
+    // const mine = state.myMods.includes(name); // 模组库功能暂时停用
     const folderLabel = m.missing ? '模组目录缺失' : '打开 Mod 目录';
     menu.innerHTML = `
       <button role="menuitem" data-ctx="toggle"><svg viewBox="0 0 24 24"><path d="M12 3.5v7"/><path d="M7.2 6.6a7.2 7.2 0 1 0 9.6 0"/></svg><span>${on ? '停用此模组' : '启用此模组'}</span></button>
-      <button role="menuitem" data-ctx="mine"><svg viewBox="0 0 24 24"><path d="M4.5 6.5h6v13h-6zM10.5 6.5h4.5v13h-4.5z"/><path d="m15.8 7 3.7 1-2.8 11.4-3-.8"/></svg><span>${mine ? '移出管理器库' : '收入管理器库'}</span></button>
+      ${/* 模组库功能暂时停用：<button role="menuitem" data-ctx="mine"><svg viewBox="0 0 24 24"><path d="M4.5 6.5h6v13h-6zM10.5 6.5h4.5v13h-4.5z"/><path d="m15.8 7 3.7 1-2.8 11.4-3-.8"/></svg><span>${mine ? '移出管理器库' : '收入管理器库'}</span></button> */ ''}
       <button role="menuitem" data-ctx="folder" ${m.missing ? 'disabled' : ''}><svg viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2h3.6l1.8 2h7.6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg><span>${folderLabel}</span></button>`;
     menu.classList.remove('hidden');
     menu.style.animation = 'none'; void menu.offsetWidth; menu.style.animation = '';
@@ -626,7 +630,7 @@
     menu.style.top = top + 'px';
     menu.style.transformOrigin = `${originY} ${originX}`;
     menu.querySelector('[data-ctx="toggle"]').onclick = () => { closeModContextMenu(); toggleLocal(name); };
-    menu.querySelector('[data-ctx="mine"]').onclick = () => { closeModContextMenu(); toggleMyModStatus(name); };
+    // menu.querySelector('[data-ctx="mine"]').onclick = () => { closeModContextMenu(); toggleMyModStatus(name); }; // 模组库功能暂时停用
     menu.querySelector('[data-ctx="folder"]').onclick = () => {
       closeModContextMenu();
       rpc('open_folder', { which: 'mod', name }).catch(showErr);
@@ -703,7 +707,8 @@
     catch (e) { showErr(e); }
   }
 
-  /* ---------------- 管理器库（我的 mod） ---------------- */
+  /* 模组库功能暂时停用：
+  // ---------------- 管理器库（我的 mod） ----------------
   async function loadLibrary() {
     try {
       const r = await rpc('my_mods_list');
@@ -763,6 +768,8 @@
       };
     });
   }
+
+  */
 
   /* ---------------- 备份 ---------------- */
   async function loadBackups() {
@@ -1442,7 +1449,7 @@
     $('viewTitle').textContent = meta[0];
     $('viewSubtitle').textContent = meta[1];
     if (view === 'profiles') loadProfiles();
-    else if (view === 'library') loadLibrary();
+    // else if (view === 'library') loadLibrary(); // 模组库功能暂时停用
     else if (view === 'backups') loadBackups();
     else if (view === 'logs') loadLogs();
     else if (view === 'nexus') loadNexusView();
@@ -1529,6 +1536,7 @@
     $('btnSaveProfile').onclick = saveProfile;
     $('profileName').addEventListener('keydown', (e) => { if (e.key === 'Enter') saveProfile(); });
     $('btnProfilesRefresh').onclick = loadProfiles;
+    /* 模组库功能暂时停用：
     $('btnLibraryRefresh').onclick = loadLibrary;
     $('btnLibrarySync').onclick = async () => {
       const btn = $('btnLibrarySync'); btn.disabled = true;
@@ -1540,6 +1548,7 @@
       } catch (e) { showErr(e); }
       finally { btn.disabled = false; }
     };
+    */
 
     $('btnCreateBackup').onclick = async () => {
       try { const r = await rpc('create_backup'); toast(`已创建备份：${r.backup.id}`, 'ok'); await loadBackups(); }
