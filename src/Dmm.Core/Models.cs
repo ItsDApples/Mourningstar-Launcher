@@ -116,6 +116,7 @@ public sealed class WorkspacePaths
 {
     public string DataDir { get; }
     public string ConfigFile => Path.Combine(DataDir, "config.json");
+    public string NotesFile => Path.Combine(DataDir, "mod_notes.json");
     public string LegacyNotesFile => Path.Combine(DataDir, "notes.json");
     public string ProfilesDir => Path.Combine(DataDir, "profiles");
     public string BackupsDir => Path.Combine(DataDir, "backups");

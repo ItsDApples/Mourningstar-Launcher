@@ -98,8 +98,70 @@ public sealed partial class Workspace
     public static string RenderLoadOrder(IEnumerable<LoadOrderEntry> entries)
     {
         var normalized = NormalizeEntries(entries);
-        var text = string.Join("\n", normalized.Select(e => e.Raw.TrimEnd('\r', '\n'))).TrimEnd('\n');
+        // 暗潮 Mod Loader 会解析启用行行尾内容：启用行必须只有 Mod 名，不能带备注/中文；
+        // 只有被注释掉的停用行（--ModName）才允许在行尾携带说明。
+        var text = string.Join("\n", normalized.Select(e =>
+        {
+            if (e.Kind == "mod") return e.Name;
+            if (e.Kind == "disabled")
+            {
+                var note = CleanNoteText(e.Annotation);
+                return "--" + e.Name + (note.Length > 0 ? "    " + note : "");
+            }
+            return e.Raw.TrimEnd('\r', '\n');
+        })).TrimEnd('\n');
         return text + "\n";
+    }
+
+    private readonly object _notesGate = new();
+
+    /// <summary>备注独立持久化的位置：数据目录/mod_notes.json（不写入游戏 Mod Loader 的启用行）。</summary>
+    private Dictionary<string, string> LoadNotes()
+    {
+        lock (_notesGate)
+        {
+            try
+            {
+                if (!File.Exists(Paths.NotesFile)) return new Dictionary<string, string>(StringComparer.Ordinal);
+                var raw = StripBom(File.ReadAllText(Paths.NotesFile, Encoding.UTF8));
+                var parsed = JsonDefaults.FromJson<Dictionary<string, string>>(raw) ?? new Dictionary<string, string>();
+                var result = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (var kv in parsed)
+                {
+                    var name = (kv.Key ?? "").Trim();
+                    var note = CleanNoteText(kv.Value);
+                    if (name.Length > 0 && note.Length > 0) result[name] = note;
+                }
+                return result;
+            }
+            catch { return new Dictionary<string, string>(StringComparer.Ordinal); }
+        }
+    }
+
+    private void SaveNotes(Dictionary<string, string> notes)
+    {
+        lock (_notesGate)
+        {
+            Directory.CreateDirectory(Paths.DataDir);
+            var clean = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var kv in notes)
+            {
+                var name = (kv.Key ?? "").Trim();
+                var note = CleanNoteText(kv.Value);
+                if (name.Length > 0 && note.Length > 0) clean[name] = note;
+            }
+            var ordered = clean.OrderBy(kv => kv.Key, StringComparer.Ordinal).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
+            var tmp = Paths.NotesFile + ".tmp";
+            File.WriteAllText(tmp, JsonDefaults.ToJson(ordered), new UTF8Encoding(false));
+            File.Move(tmp, Paths.NotesFile, true);
+        }
+    }
+
+    private Dictionary<string, string> EffectiveNotes(IEnumerable<LoadOrderEntry> entries)
+    {
+        var result = new Dictionary<string, string>(AnnotationByName(entries), StringComparer.Ordinal);
+        foreach (var kv in LoadNotes()) result[kv.Key] = kv.Value;
+        return result;
     }
 
     public static List<string> EnabledNames(IEnumerable<LoadOrderEntry> entries) =>
@@ -132,8 +194,36 @@ public sealed partial class Workspace
     {
         if (!Directory.Exists(ModsDir)) throw new DirectoryNotFoundException("游戏 mods 目录不存在，请先设置正确的游戏目录");
         BackupLoadOrderFile();
+        var normalized = NormalizeEntries(entries);
+        var notes = LoadNotes();
+        var notesChanged = false;
+        foreach (var e in normalized)
+        {
+            if (!e.IsModLike) continue;
+            var inline = CleanNoteText(e.Annotation);
+            if (inline.Length > 0)
+            {
+                // 旧清单/导入包的行尾备注只在新备注库没有该 Mod 备注时接收；不覆盖独立备注库里的现有备注。
+                if (!notes.TryGetValue(e.Name, out var current) || string.IsNullOrWhiteSpace(current))
+                {
+                    notes[e.Name] = inline;
+                    notesChanged = true;
+                }
+            }
+            if (e.Kind == "mod")
+            {
+                e.Annotation = "";
+                e.Raw = e.Name;
+            }
+            else if (e.Kind == "disabled")
+            {
+                e.Annotation = notes.TryGetValue(e.Name, out var saved) ? CleanNoteText(saved) : "";
+                e.Raw = "--" + e.Name + (e.Annotation.Length > 0 ? "    " + e.Annotation : "");
+            }
+        }
+        if (notesChanged || !File.Exists(Paths.NotesFile)) SaveNotes(notes);
         var tmp = LoadOrderFile + ".tmp";
-        File.WriteAllText(tmp, RenderLoadOrder(entries), new UTF8Encoding(false));
+        File.WriteAllText(tmp, RenderLoadOrder(normalized), new UTF8Encoding(false));
         File.Move(tmp, LoadOrderFile, true);
     }
 
@@ -268,8 +358,8 @@ public sealed partial class Workspace
     }
 
     /// <summary>
-    /// 唯一备注模型：备注就是加载清单里 mod 名后面的行尾说明（启用行为 `ModName    备注`，停用行为 `--ModName    备注`）。
-    /// 不再维护 notes.json 个人备注。编辑备注只改对应行的说明，启停状态、顺序、其它行与独立注释不变；不在清单中的已安装 mod 会写入一条停用行以承载备注。
+    /// 备注唯一持久化位置：数据目录 mod_notes.json。
+    /// 加载清单的启用行只写 Mod 名（暗潮 Mod Loader 不能容忍行尾备注）；停用行允许在 --ModName 后附带备注。
     /// </summary>
     public object SetModNote(string name, string? note) => WithWriteGuard<object>(() =>
     {
@@ -279,55 +369,73 @@ public sealed partial class Workspace
             if (key.Length == 0) return new { ok = false, error = "缺少模组名" };
             var clean = CleanNoteText(note);
             var entries = NormalizeEntries(ReadLoadOrder());
-            var targets = entries.Where(e => e.IsModLike && e.Name == key).ToList();
-            if (targets.Count == 0)
+            var inOrder = entries.Any(e => e.IsModLike && e.Name == key);
+            if (!inOrder && clean.Length > 0 && !KnownModNames().Contains(key, StringComparer.Ordinal))
+                return new { ok = false, error = "找不到该模组" };
+            var notes = LoadNotes();
+            if (clean.Length == 0) notes.Remove(key); else notes[key] = clean;
+            SaveNotes(notes);
+            foreach (var e in entries.Where(e => e.IsModLike && e.Name == key))
             {
-                if (clean.Length == 0) return new { ok = true, name = key, note = "", message = "备注已清空" };
-                if (!KnownModNames().Contains(key, StringComparer.Ordinal)) return new { ok = false, error = "找不到该模组" };
-                entries.Add(WithAnnotation(new LoadOrderEntry { Kind = "disabled", Name = key }, clean));
-                WriteLoadOrder(entries);
-                return new { ok = true, name = key, note = clean, message = "备注已保存" };
+                if (e.Kind == "disabled") WithAnnotation(e, clean);
+                else { e.Annotation = ""; e.Raw = e.Name; }
             }
-            foreach (var e in targets) WithAnnotation(e, clean);
             WriteLoadOrder(entries);
             return new { ok = true, name = key, note = clean, message = clean.Length > 0 ? "备注已保存" : "备注已清空" };
         }
     });
 
     /// <summary>
-    /// 兼容旧版本：旧版把「我的备注」单独存在 notes.json。首次加载到有效游戏目录时，把旧备注迁移到清单行尾备注（备注为空的行才采用旧值；已有备注保持原样），
-    /// 然后把旧文件改名为 notes.json.migrated.bak，之后不再读写它。
+    /// 启动/设置游戏目录时迁移旧备注：
+    /// 1) 更早期 notes.json 的个人备注并入 mod_notes.json；
+    /// 2) 当前加载清单里启用行/停用行带的行尾备注并入 mod_notes.json；
+    /// 3) 重写加载清单，清掉启用行行尾备注（避免 Mod Loader 报错），停用行可继续带备注。
     /// </summary>
     private void MigrateLegacyPersonalNotes()
     {
         try
         {
-            var legacyFile = Paths.LegacyNotesFile;
-            if (!File.Exists(legacyFile) || !Directory.Exists(ModsDir)) return;
-            var raw = StripBom(File.ReadAllText(legacyFile, Encoding.UTF8));
-            var legacy = JsonDefaults.FromJson<Dictionary<string, string>>(raw) ?? new Dictionary<string, string>(StringComparer.Ordinal);
-            var entries = NormalizeEntries(ReadLoadOrder());
-            var known = KnownModNames().ToHashSet(StringComparer.Ordinal);
+            var notes = LoadNotes();
             var changed = false;
-            foreach (var kv in legacy)
+            var legacyFile = Paths.LegacyNotesFile;
+            if (File.Exists(legacyFile))
             {
-                var name = (kv.Key ?? "").Trim();
-                var note = CleanNoteText(kv.Value);
-                if (name.Length == 0 || note.Length == 0) continue;
-                var targets = entries.Where(e => e.IsModLike && e.Name == name).ToList();
-                if (targets.Count == 0)
+                var raw = StripBom(File.ReadAllText(legacyFile, Encoding.UTF8));
+                var legacy = JsonDefaults.FromJson<Dictionary<string, string>>(raw) ?? new Dictionary<string, string>();
+                foreach (var kv in legacy)
                 {
-                    if (!known.Contains(name)) continue;
-                    entries.Add(WithAnnotation(new LoadOrderEntry { Kind = "disabled", Name = name }, note));
-                    changed = true;
-                    continue;
+                    var name = (kv.Key ?? "").Trim();
+                    var note = CleanNoteText(kv.Value);
+                    if (name.Length == 0 || note.Length == 0) continue;
+                    if (!notes.TryGetValue(name, out var current) || string.IsNullOrWhiteSpace(current)) { notes[name] = note; changed = true; }
                 }
-                foreach (var e in targets)
-                    if (string.IsNullOrWhiteSpace(e.Annotation)) { WithAnnotation(e, note); changed = true; }
+                File.Move(legacyFile, legacyFile + ".migrated.bak", true);
             }
-            if (changed) WriteLoadOrder(entries);
-            var backupName = legacyFile + ".migrated.bak";
-            File.Move(legacyFile, backupName, true);
+            if (Directory.Exists(ModsDir) && File.Exists(LoadOrderFile))
+            {
+                var entries = NormalizeEntries(ReadLoadOrder());
+                var needsRewrite = false;
+                foreach (var e in entries)
+                {
+                    if (!e.IsModLike) continue;
+                    var inline = CleanNoteText(e.Annotation);
+                    if (inline.Length > 0)
+                    {
+                        if (!notes.TryGetValue(e.Name, out var current) || string.IsNullOrWhiteSpace(current)) { notes[e.Name] = inline; changed = true; }
+                        if (e.Kind == "mod") needsRewrite = true; // 启用行不能携带备注
+                    }
+                    else if (e.Kind == "disabled" && notes.TryGetValue(e.Name, out var saved) && !string.IsNullOrWhiteSpace(saved) && e.Raw != "--" + e.Name + "    " + CleanNoteText(saved))
+                    {
+                        needsRewrite = true; // 把已迁移的备注补到停用行
+                    }
+                }
+                if (changed) SaveNotes(notes);
+                if (needsRewrite) WriteLoadOrder(entries);
+            }
+            else if (changed)
+            {
+                SaveNotes(notes);
+            }
         }
         catch { /* 迁移失败不阻止启动；旧文件保留 */ }
     }
@@ -398,7 +506,7 @@ public sealed partial class Workspace
         var entries = ReadLoadOrder();
         var enabled = EnabledNames(entries);
         var enabledSet = new HashSet<string>(enabled, StringComparer.Ordinal);
-        var annotations = AnnotationByName(entries);
+        var annotations = EffectiveNotes(entries);
         var result = new List<ModInfo>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         if (Directory.Exists(ModsDir))
@@ -481,7 +589,7 @@ public sealed partial class Workspace
         var dir = Path.Combine(ModsDir, safe);
         if (!Directory.Exists(dir)) return new { ok = false, error = "mod 不存在" };
         var (_, desc) = ReadLocale(dir);
-        var note = AnnotationByName(ReadLoadOrder()).TryGetValue(safe, out var pn) ? pn : "";
+        var note = EffectiveNotes(ReadLoadOrder()).TryGetValue(safe, out var pn) ? pn : "";
         return new { ok = true, name = safe, description = desc, note };
     }
 

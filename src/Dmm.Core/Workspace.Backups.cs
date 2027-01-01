@@ -81,6 +81,7 @@ public sealed partial class Workspace
                 File.Copy(LoadOrderFile, Path.Combine(dir, "mod_load_order.txt"), true);
                 hasLoadOrder = true;
             }
+            if (File.Exists(Paths.NotesFile)) File.Copy(Paths.NotesFile, Path.Combine(dir, "mod_notes.json"), true);
             var meta = new BackupMeta { Type = type, Created = IsoNow(), Mods = mods, HasLoadOrder = hasLoadOrder };
             File.WriteAllText(Path.Combine(dir, "meta.json"), JsonDefaults.ToJson(meta), new UTF8Encoding(false));
             return ReadBackupEntry(dir)!;
@@ -173,6 +174,26 @@ public sealed partial class Workspace
             }
             var backupOrder = Path.Combine(path, "mod_load_order.txt");
             if (File.Exists(backupOrder)) WriteLoadOrder(ParseLoadOrder(File.ReadAllText(backupOrder, Encoding.UTF8)));
+            var backupNotes = Path.Combine(path, "mod_notes.json");
+            if (File.Exists(backupNotes))
+            {
+                try
+                {
+                    var loaded = JsonDefaults.FromJson<Dictionary<string, string>>(StripBom(File.ReadAllText(backupNotes, Encoding.UTF8)));
+                    if (loaded != null)
+                    {
+                        var notes = LoadNotes();
+                        foreach (var kv in loaded)
+                        {
+                            var name = (kv.Key ?? "").Trim();
+                            var note = CleanNoteText(kv.Value);
+                            if (name.Length > 0 && note.Length > 0) notes[name] = note;
+                        }
+                        SaveNotes(notes);
+                    }
+                }
+                catch { /* 备注恢复失败不影响 Mod 恢复 */ }
+            }
             return (object)new { ok = true, restored = "mods", mods = count };
         }
     });

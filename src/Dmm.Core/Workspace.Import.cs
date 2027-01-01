@@ -226,6 +226,47 @@ public sealed partial class Workspace
     private static readonly string[] ListModes = { "replace", "merge", "keep", "keep_append_disabled" };
     private static readonly string[] FolderModes = { "replace", "merge", "keep" };
 
+    /// <summary>把整合包内的备注（行尾注释与 mod_notes.json）导入独立备注库；替换清单时覆盖，其余模式只补全本地没有的备注。</summary>
+    private void ImportPackNotes(string packRoot, List<LoadOrderEntry> packEntries, string listMode)
+    {
+        var incoming = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var e in packEntries)
+        {
+            if (!e.IsModLike) continue;
+            var name = (e.Name ?? "").Trim();
+            var note = CleanNoteText(e.Annotation);
+            if (name.Length > 0 && note.Length > 0) incoming[name] = note;
+        }
+        foreach (var candidate in new[] { Path.Combine(packRoot, "mod_notes.json"), Path.Combine(packRoot, "mods", "mod_notes.json") })
+        {
+            if (!File.Exists(candidate)) continue;
+            try
+            {
+                var loaded = JsonDefaults.FromJson<Dictionary<string, string>>(StripBom(File.ReadAllText(candidate, Encoding.UTF8)));
+                if (loaded == null) continue;
+                foreach (var kv in loaded)
+                {
+                    var name = (kv.Key ?? "").Trim();
+                    var note = CleanNoteText(kv.Value);
+                    if (name.Length > 0 && note.Length > 0) incoming[name] = note;
+                }
+            }
+            catch { /* 单个人为损坏的备注文件不阻止导入 */ }
+        }
+        if (incoming.Count == 0) return;
+        var notes = LoadNotes();
+        var changed = false;
+        foreach (var kv in incoming)
+        {
+            if (listMode == "replace" || !notes.TryGetValue(kv.Key, out var current) || string.IsNullOrWhiteSpace(current))
+            {
+                notes[kv.Key] = kv.Value;
+                changed = true;
+            }
+        }
+        if (changed) SaveNotes(notes);
+    }
+
     private object ImportPackFromDir(string packRoot, string fallbackName, string requestedMode, string? requestedListMode = null, string? requestedFolderMode = null)
     {
         lock (_gate)
@@ -246,6 +287,7 @@ public sealed partial class Workspace
             var currentKnown = currentEntries.Where(e => e.IsModLike).Select(e => e.Name).ToHashSet(StringComparer.Ordinal);
             // 合并时需把“已安装但未写入清单（表现为停用）”的本地 Mod 也视为已存在，不能用包内启用状态把它重新启用。
             var installedBeforeImport = KnownModNames().ToHashSet(StringComparer.Ordinal);
+            ImportPackNotes(packRoot, packEntries, listMode);
             if (listMode == "keep" && folderMode == "keep")
                 return new
                 {
@@ -397,19 +439,20 @@ public sealed partial class Workspace
                         exportedMods.Add(n);
                     }
                 }
-                // 导出的清单包含启用的 mod，并保留唯一备注模型里的行尾备注；停用行与独立说明不进入导出清单
+                // 启用行只写 Mod 名（Mod Loader 不能带行尾备注）；备注单独写入 mod_notes.json。
                 var list = mode == "list" ? enabled : exportedMods.Where(enabled.Contains).ToList();
-                var noteByName = entries.Where(e => e.IsEnabled).GroupBy(e => e.Name, StringComparer.Ordinal)
-                    .ToDictionary(g => g.Key, g => (g.First().Annotation ?? "").Trim(), StringComparer.Ordinal);
-                var sb = new StringBuilder("-- DMM Tauri 导出清单\n");
-                foreach (var n in list)
-                {
-                    var nt = noteByName.TryGetValue(n, out var v) ? v : "";
-                    sb.AppendLine(nt.Length > 0 ? n + "    " + nt : n);
-                }
+                var sb = new StringBuilder("-- Mourningstar 导出清单\n");
+                foreach (var n in list) sb.AppendLine(n);
                 var entry = zip.CreateEntry("mod_load_order.txt", CompressionLevel.Optimal);
                 using var sw = new StreamWriter(entry.Open(), new UTF8Encoding(false));
                 sw.Write(sb.ToString());
+                var store = LoadNotes();
+                var noteScope = mode == "all" ? exportedMods : list;
+                var exportNotes = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (var n in noteScope) if (store.TryGetValue(n, out var nt) && !string.IsNullOrWhiteSpace(nt)) exportNotes[n] = nt;
+                var noteEntry = zip.CreateEntry("mod_notes.json", CompressionLevel.Optimal);
+                using var nw = new StreamWriter(noteEntry.Open(), new UTF8Encoding(false));
+                nw.Write(JsonDefaults.ToJson(exportNotes));
             }
             return new { ok = true, path = zipPath, name = zipName, mods = exportedMods.Count, mode, sizeBytes = new FileInfo(zipPath).Length, message = $"已导出到 {zipPath}" };
         }
