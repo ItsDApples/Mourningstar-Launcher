@@ -378,7 +378,7 @@ query SearchMods($filter: ModsFilter, $sort: [ModsSort!], $offset: Int, $count: 
         try
         {
             var mods = data.GetProperty("mods");
-            var total = mods.TryGetProperty("totalCount", out var tc) && tc.TryGetInt32(out var n) ? n : 0;
+            var total = mods.TryGetProperty("totalCount", out var tc) && tc.ValueKind == JsonValueKind.Number && tc.TryGetInt32(out var n) ? n : 0;
             object nodes = mods.TryGetProperty("nodes", out var nd) && nd.ValueKind == JsonValueKind.Array ? (object)nd.Clone() : Array.Empty<object>();
             var nodeCount = nodes is JsonElement je ? je.GetArrayLength() : 0;
             return new { ok = true, totalCount = total, count = nodeCount, offset, nodes, sort = sortKey, direction = dir, gameDomain = NexusDomain };
@@ -430,6 +430,14 @@ query ModDetail($modId: ID!, $gameId: ID!) {
 
     private static string NexusStr(JsonElement e, string name) =>
         e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? (v.GetString() ?? "") : "";
+
+    private static long NexusLong(JsonElement e, string name)
+    {
+        if (!e.TryGetProperty(name, out var v)) return 0;
+        if (v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out var n)) return n;
+        if (v.ValueKind == JsonValueKind.String && long.TryParse(v.GetString(), out var s)) return s;
+        return 0;
+    }
 
     private static string StripBbCode(string text)
     {
@@ -566,12 +574,14 @@ query ModDetail($modId: ID!, $gameId: ID!) {
         foreach (var f in files.EnumerateArray())
         {
             if (!f.TryGetProperty("fileId", out var fidEl)) continue;
-            var fid = fidEl.ValueKind == JsonValueKind.Number ? fidEl.GetInt32() : int.TryParse(fidEl.GetRawText(), out var tmp) ? tmp : 0;
+            var fid = fidEl.ValueKind == JsonValueKind.Number && fidEl.TryGetInt32(out var fidNum)
+                ? fidNum
+                : fidEl.ValueKind == JsonValueKind.String && int.TryParse(fidEl.GetString(), out var tmp) ? tmp : 0;
             var category = NexusStr(f, "category").ToUpperInvariant();
             var name = NexusStr(f, "name");
             if (category == "DELETED" || category == "ARCHIVED" || Regex.IsMatch(name, @"(?i)\b(old|outdated)\b")) continue;
             if (fileId.HasValue && fid != fileId.Value) continue;
-            candidates.Add((fid, name, NexusStr(f, "version"), category, f.TryGetProperty("sizeInBytes", out var sz) && sz.TryGetInt64(out var s) ? s : 0));
+            candidates.Add((fid, name, NexusStr(f, "version"), category, NexusLong(f, "sizeInBytes")));
         }
         if (candidates.Count == 0) return new { ok = false, error = fileId.HasValue ? "找不到指定的文件，或该文件已归档" : "该模组没有可下载的主文件" };
         var chosen = candidates.Where(c => c.Category == "MAIN").OrderByDescending(c => c.FileId).FirstOrDefault();

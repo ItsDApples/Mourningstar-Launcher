@@ -50,7 +50,7 @@ public sealed class NexusTests : IDisposable
                 if (body.Contains("query SearchMods"))
                     return Json("{\"data\":{\"mods\":{\"totalCount\":1,\"nodes\":[{\"modId\":500,\"name\":\"TestModX\",\"summary\":\"demo summary\",\"author\":\"Tester\",\"version\":\"2.0.0\",\"downloads\":1234,\"endorsements\":56,\"fileSize\":1024,\"adultContent\":false,\"modCategory\":{\"name\":\"Gameplay\"}}]}}}");
                 if (body.Contains("query ModDetail"))
-                    return Json("{\"data\":{\"mod\":{\"modId\":500,\"name\":\"TestModX\",\"summary\":\"demo summary\",\"description\":\"[b]Hello[/b] <br /> world\",\"author\":\"Tester\",\"version\":\"" + RemoteVersion + "\",\"downloads\":1234,\"endorsements\":56,\"pictureUrl\":\"\",\"updatedAt\":\"2026-12-30T00:00:00Z\",\"modCategory\":{\"name\":\"Gameplay\"}},\"modFiles\":[{\"fileId\":777,\"name\":\"TestModX \" ,\"version\":\"" + RemoteVersion + "\",\"category\":\"MAIN\",\"sizeInBytes\":1024,\"totalDownloads\":100,\"date\":\"2026-12-30T00:00:00Z\"}]}}");
+                    return Json("{\"data\":{\"mod\":{\"modId\":500,\"name\":\"TestModX\",\"summary\":\"demo summary\",\"description\":\"[b]Hello[/b] <br /> world\",\"author\":\"Tester\",\"version\":\"" + RemoteVersion + "\",\"downloads\":1234,\"endorsements\":56,\"pictureUrl\":\"\",\"updatedAt\":\"2026-12-30T00:00:00Z\",\"modCategory\":{\"name\":\"Gameplay\"}},\"modFiles\":[{\"fileId\":777,\"name\":\"TestModX \" ,\"version\":\"" + RemoteVersion + "\",\"category\":\"MAIN\",\"sizeInBytes\":\"1024\",\"totalDownloads\":100,\"date\":1797281120}]}}");
             }
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("not found") });
         }
