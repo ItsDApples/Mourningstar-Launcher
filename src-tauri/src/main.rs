@@ -16,9 +16,15 @@ fn pick_folder() -> Option<String> {
 
 fn main() {
     tauri::Builder::default()
+        .manage(nexus::NxmQueue::default())
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            nexus::enqueue_nxm_args(app, argv);
+        }))
         .plugin(tauri_plugin_shell::init())
         .manage(Mutex::new(host::Host::default()))
         .setup(|app| {
+            nexus::enqueue_nxm_args(app.handle(), std::env::args().skip(1).collect());
+            nexus::register_nxm_handler();
             // 启动时直接用固定蓝色的徽记设置主窗口/任务栏图标，不依赖前端加载或当前主题，避免首次打开时图标空白。
             if let Some(window) = app.get_webview_window("main") {
                 let icon = tauri::image::Image::new_owned(
@@ -36,7 +42,8 @@ fn main() {
             nexus::nexus_login,
             nexus::nexus_read_cookie,
             nexus::nexus_close_login,
-            nexus::nexus_browser_download_url
+            nexus::nexus_browser_download_url,
+            nexus::nexus_take_nxm_links
         ])
         .run(tauri::generate_context!())
         .expect("error while running Mourningstar Launcher");

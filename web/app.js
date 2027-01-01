@@ -26,14 +26,9 @@
         return path ? { ok: true, path } : { ok: false, cancelled: true };
       } catch (e) { throw new Error(e && e.message ? e.message : String(e)); }
     }
-    if (['nexus_login', 'nexus_read_cookie', 'nexus_close_login'].includes(method) && window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke && typeof window.__DMM_INVOKE__ !== 'function') {
+    if (['nexus_login', 'nexus_read_cookie', 'nexus_close_login', 'nexus_take_nxm_links'].includes(method) && window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke && typeof window.__DMM_INVOKE__ !== 'function') {
       try { return await window.__TAURI__.core.invoke(method); }
       catch (e) { throw new Error(e && e.message ? e.message : String(e)); }
-    }
-    if (method === 'nexus_browser_download_url' && window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke && typeof window.__DMM_INVOKE__ !== 'function') {
-      try {
-        return await window.__TAURI__.core.invoke(method, { pageUrl: params.pageUrl, gameId: params.gameId, fileId: params.fileId });
-      } catch (e) { throw new Error(e && e.message ? e.message : String(e)); }
     }
     if (typeof window.__DMM_INVOKE__ === 'function') return window.__DMM_INVOKE__(method, params);
     if (window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke) {
@@ -136,7 +131,9 @@
     analysis: null,
     shader: null,
     nexusState: null,
-    nexusLoggingIn: false,
+    nexusAccount: null,
+    nexusEditKey: false,
+    nexusNxmWaiting: false,
     nexusResults: [],
     nexusTotal: 0,
     nexusOffset: 0,
@@ -1021,13 +1018,27 @@
   }
   function renderNexusHeader() {
     const st = state.nexusState; if (!st) return;
-    const logged = !!st.hasSessionCookie;
-    $('nexusLoginBox').classList.toggle('hidden', logged);
-    $('nexusMain').classList.toggle('hidden', !logged);
-    if (!logged) return;
+    const hasKey = !!st.hasApiKey;
+    $('nexusMain').classList.remove('hidden');
+    $('nexusLoginBox').classList.toggle('hidden', hasKey && !state.nexusEditKey);
     const pill = $('nexusAccount');
-    pill.className = 'status-pill ok';
-    pill.querySelector('span').textContent = st.cookieSource === 'env' ? 'Nexus · 网页会话已登录（环境变量）' : 'Nexus · 网页会话已登录';
+    if (hasKey) {
+      pill.className = 'status-pill ok';
+      const acct = state.nexusAccount;
+      pill.querySelector('span').textContent = acct && acct.ok
+        ? `Nexus · ${acct.name || '账号'} · ${acct.isPremium ? 'Premium' : '免费账号'}`
+        : 'Nexus · API Key 已配置';
+    } else {
+      pill.className = 'status-pill warn';
+      pill.querySelector('span').textContent = 'Nexus · 尚未配置 API Key';
+    }
+    $('btnNexusLogin').textContent = hasKey ? '配置 API Key' : '设置 API Key';
+    const keyStatus = $('nexusKeyStatus');
+    if (keyStatus) keyStatus.textContent = hasKey
+      ? (state.nexusAccount && state.nexusAccount.ok
+        ? `已连接账号：${state.nexusAccount.name || 'Nexus 用户'}（${state.nexusAccount.isPremium ? 'Premium，直接官方直链下载' : '免费账号，下载时需在浏览器点击 Mod Manager Download'}）。`
+        : 'API Key 已配置。Premium 账号直接官方直链下载；免费账号会在浏览器 Mod 页面点击 Mod Manager Download 后自动继续。')
+      : '请填写 Nexus API Key。免费账号也可使用：官方 REST 返回 403 时，应用会打开浏览器 Mod 页面，点击「Mod Manager Download」后自动继续下载。';
     const auto = st.autoCheckOnStart ? '启动自动检查更新：开' : '启动自动检查更新：关';
     const autoInstall = st.autoInstallUpdates ? ' · 自动安装：开' : ' · 发现更新先询问';
     const last = state.modUpdatesCheckedAt ? ` · 上次检查 ${fmtTime(state.modUpdatesCheckedAt)}` : '';
@@ -1036,12 +1047,14 @@
   }
   async function loadNexusView() {
     const st = await refreshNexusState(true); if (!st) return;
-    if (!st.hasSessionCookie) { renderNexusHeader(); return; }
+    if (st.hasApiKey && !state.nexusAccount) {
+      try { const v = await rpc('nexus_validate_key'); if (v && v.ok) state.nexusAccount = v; } catch { /* 配置了 Key 但暂时离线时仍可浏览 */ }
+      renderNexusHeader();
+    }
     if (!state.nexusLoaded) { state.nexusLoaded = true; await runNexusSearch(true); }
     else renderNexusResults();
   }
   async function runNexusSearch(reset = false) {
-    if (!state.nexusState || !state.nexusState.hasSessionCookie) { await refreshNexusState(); if (!state.nexusState || !state.nexusState.hasSessionCookie) return; }
     if (reset) state.nexusOffset = 0;
     state.nexusSort = $('nexusSort').value;
     state.nexusQuery = $('nexusSearch').value.trim();
@@ -1126,81 +1139,123 @@
     root.querySelectorAll('[data-nx-file]').forEach((b) => { b.onclick = () => { const fid = Number(b.dataset.nxFile); close(); installNexusMod(modId, fid, mod.name || '', '下载并安装'); }; });
     root.onclick = (e) => { if (e.target === root) close(); };
   }
-  async function ensureNexusLoginForDownload() {
+  async function ensureNexusApiKeyForDownload() {
     if (!state.nexusState) await refreshNexusState();
-    if (state.nexusState && state.nexusState.hasSessionCookie) return true;
+    if (state.nexusState && state.nexusState.hasApiKey) return true;
     const go = await modal({
-      title: '需要登录 Nexus Mods',
-      text: '当前尚未登录 Nexus，或登录会话已经过期。\n\n下载 Nexus 文件前需要先登录你的账号：点击“打开登录窗口”，在应用自己的 Nexus 登录弹窗中完成登录；登录成功后会自动继续。',
-      okText: '打开登录窗口',
+      title: '需要配置 Nexus API Key',
+      text: '下载与更新 Nexus 文件使用官方 REST 接口，需要先配置你个人 Nexus 账号的 API Key。\n\n点击“去配置 API Key”会切换到 Nexus 页面；在「配置 Nexus Mods API Key」处粘贴 Key 并点击「保存并验证」，然后回到下载即可。',
+      okText: '去配置 API Key',
     });
     if (!go) return false;
-    const logged = await nexusLoginFlow();
-    await refreshNexusState();
-    return logged && !!(state.nexusState && state.nexusState.hasSessionCookie);
+    state.nexusEditKey = true;
+    if (state.view !== 'nexus') { switchView('nexus'); await loadNexusView(); }
+    renderNexusHeader();
+    setTimeout(() => { const input = $('nexusApiKeyInput'); if (input) input.focus(); }, 80);
+    return false;
   }
 
-  async function showNexusDownloadGuide(label = '', count = 1) {
-    const intro = count > 1
-      ? `即将依次更新 ${count} 个 Mod，每个 Mod 都会打开应用内 Nexus 下载窗口。`
-      : `即将为「${label || '该 Mod'}」打开应用内 Nexus 下载窗口。`;
-    return await modal({
-      title: 'Nexus 下载提示',
-      text: `${intro}\n\n① 如果窗口显示登录页：请在该窗口中登录你的 Nexus 账号。\n② 如果出现 Cloudflare 人机验证（Just a moment...）：请在该窗口中完成验证。\n③ 如果页面显示文件列表或下载按钮：请按页面提示点击对应的文件或下载按钮。\n\n请不要关闭该窗口；成功取得直链后会自动下载并安装，完成或失败都会提示。`,
-      okText: count > 1 ? '继续并开始更新' : '继续并打开窗口',
-    });
+  async function saveNexusApiKey() {
+    const input = $('nexusApiKeyInput');
+    const key = (input && input.value ? input.value : '').trim();
+    if (!key) { toast('请粘贴 Nexus API Key', 'err'); return false; }
+    const btn = $('btnNexusSaveKey'); if (btn) btn.disabled = true;
+    try {
+      const saved = await rpc('nexus_set_key', { key });
+      if (!saved || !saved.ok) throw new Error((saved && saved.error) || '保存 API Key 失败');
+      const v = await rpc('nexus_validate_key');
+      if (!v || !v.ok) {
+        await rpc('nexus_clear_key');
+        state.nexusAccount = null; state.nexusEditKey = true;
+        await refreshNexusState(); renderNexusHeader();
+        toast((v && v.error) || 'Nexus API Key 验证失败', 'err');
+        return false;
+      }
+      state.nexusAccount = v; state.nexusEditKey = false; input.value = '';
+      await refreshNexusState(); renderNexusHeader();
+      toast(`Nexus API Key 已保存：${v.name || 'Nexus 用户'}（${v.isPremium ? 'Premium' : '免费账号'}）`, 'ok');
+      state.nexusLoaded = false; await runNexusSearch(true);
+      return true;
+    } catch (e) { showErr(e); return false; }
+    finally { if (btn) btn.disabled = false; }
+  }
+
+  async function clearNexusApiKey() {
+    const ok = await modal({ title: '清除 Nexus API Key', text: '清除后无法通过官方 REST 下载或更新 Mod；搜索与检查更新仍可使用。', okText: '清除', danger: true });
+    if (!ok) return;
+    await rpc('nexus_clear_key');
+    state.nexusAccount = null; state.nexusEditKey = true;
+    await refreshNexusState(); renderNexusHeader();
+    toast('已清除 Nexus API Key', 'ok');
+  }
+
+  function nxmMatchesPlan(url, plan) {
+    const m = /\/mods\/(\d+)\/files\/(\d+)/i.exec(String(url || ''));
+    return !!m && Number(m[1]) === Number(plan.modId) && Number(m[2]) === Number(plan.fileId);
+  }
+
+  async function waitForNxmLink(plan, timeoutMs = 5 * 60 * 1000) {
+    state.nexusNxmWaiting = true;
+    const deadline = Date.now() + timeoutMs;
+    try {
+      while (Date.now() < deadline) {
+        let links = [];
+        try { links = await rpc('nexus_take_nxm_links'); } catch { links = []; }
+        if (Array.isArray(links) && links.length) {
+          const hit = links.find((l) => nxmMatchesPlan(l, plan));
+          if (hit) return hit;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 700));
+      }
+      return '';
+    } finally { state.nexusNxmWaiting = false; }
   }
 
   async function browserInstallNexusMod(modId, fileId = null, targetName = null, label = '', opts = {}) {
-    let guideShown = !!opts.skipGuide;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      if (!(await ensureNexusLoginForDownload())) return { ok: false, cancelled: true };
-      let plan;
-      try { plan = await rpc('nexus_prepare_browser_download', { modId, fileId: fileId == null ? null : fileId, targetName: targetName || '' }); }
-      catch (e) { return { ok: false, error: (e && e.message) ? e.message : String(e) }; }
-      if (!plan || !plan.ok) {
-        if (plan && plan.needLogin) {
-          if (attempt === 0 && (await ensureNexusLoginForDownload())) continue;
-          return { ok: false, error: (plan && plan.error) || '需要登录 Nexus Mods' };
-        }
-        return plan || { ok: false, error: '无法准备 Nexus 下载' };
-      }
-      if (!guideShown) {
-        guideShown = true;
-        const go = await showNexusDownloadGuide(plan.modName || label || '该 Mod', 1);
-        if (!go) return { ok: false, cancelled: true };
-      }
-      toast(`正在通过应用内 Nexus 页面获取 ${plan.modName || label || 'Mod'} 的下载直链…`);
-      let url;
-      try { url = await rpc('nexus_browser_download_url', { pageUrl: plan.pageUrl, gameId: plan.gameId, fileId: plan.fileId }); }
-      catch (e) {
-        const msg = (e && e.message) ? e.message : String(e);
-        if (attempt === 0 && /401|登录会话已过期|登录.*过期|need login/i.test(msg)) {
-          const relogin = await modal({
-            title: 'Nexus 登录会话已过期',
-            text: 'Nexus 返回未登录或登录会话已过期。\n\n请点击“重新登录”，在应用自己的 Nexus 弹窗中登录账号；登录成功后会自动继续本次下载。',
-            okText: '重新登录',
-          });
-          if (!relogin) return { ok: false, cancelled: true };
-          const logged = await nexusLoginFlow();
-          if (!logged) return { ok: false, error: 'Nexus 登录未完成' };
-          continue;
-        }
-        if (/Cloudflare|人机验证|验证/.test(msg)) {
-          await modal({
-            title: '需要完成 Nexus 验证',
-            text: '应用内 Nexus 下载窗口可能需要完成 Cloudflare 人机验证。请在弹窗中点击验证；如果验证窗口被关闭或等待超时，回到主窗口重新点击下载即可。',
-            okText: '知道了',
-          });
-        }
-        return { ok: false, error: '应用内浏览器获取 Nexus 直链失败：' + msg };
-      }
-      if (!url || typeof url !== 'string') return { ok: false, error: 'Nexus 未返回下载直链' };
-      toast(`已取得直链，正在下载并安装 ${plan.modName || label || 'Mod'}…`);
-      try { return await rpc('nexus_install_browser_download', { token: plan.token, url }); }
-      catch (e) { return { ok: false, error: '下载或导入失败：' + ((e && e.message) ? e.message : String(e)) }; }
+    if (!(await ensureNexusApiKeyForDownload())) return { ok: false, cancelled: true };
+    let plan;
+    try { plan = await rpc('nexus_prepare_download', { modId, fileId: fileId == null ? null : fileId, targetName: targetName || '' }); }
+    catch (e) { return { ok: false, error: (e && e.message) ? e.message : String(e) }; }
+    if (!plan || !plan.ok) {
+      if (plan && plan.needKey) { await ensureNexusApiKeyForDownload(); return { ok: false, cancelled: true }; }
+      return plan || { ok: false, error: '无法准备 Nexus 下载' };
     }
-    return { ok: false, error: 'Nexus 登录未完成，已取消下载' };
+    toast(`正在请求 ${plan.modName || label || 'Mod'} 的 Nexus 官方下载链接…`);
+    let r;
+    try { r = await rpc('nexus_download_official', { token: plan.token, nxmUrl: '' }); }
+    catch (e) { return { ok: false, error: 'Nexus 官方下载请求失败：' + ((e && e.message) ? e.message : String(e)) }; }
+    if (r && r.ok) return r;
+    if (r && r.needKey) { await ensureNexusApiKeyForDownload(); return { ok: false, cancelled: true }; }
+    if (r && r.invalidKey) {
+      const go = await modal({ title: 'Nexus API Key 无效', text: 'Nexus 拒绝了当前 API Key。\n\n请重新在 Nexus 页面配置并验证 API Key，再回来点击下载。', okText: '去配置 API Key' });
+      if (go) {
+        state.nexusEditKey = true;
+        if (state.view !== 'nexus') { switchView('nexus'); await loadNexusView(); }
+        renderNexusHeader();
+        setTimeout(() => { const input = $('nexusApiKeyInput'); if (input) input.focus(); }, 80);
+      }
+      return { ok: false, error: r.error || 'Nexus API Key 无效' };
+    }
+    if (r && r.premiumRequired) {
+      const go = await modal({
+        title: '免费账号下载确认',
+        text: 'Nexus 官方 REST 接口对免费账号返回 403，这是 Nexus 的账号限制。\n\n即将在默认浏览器打开 Mod 文件页：\n1. 确认浏览器里登录的是与 API Key 相同的 Nexus 账号；\n2. 在页面点击「Mod Manager Download」（不要选 Slow download）；\n3. 如果浏览器询问是否打开「哀星启动器」/ nxm 协议，请选择允许；\n4. 回到本应用等待，收到授权后会自动继续下载并安装。',
+        okText: '打开 Mod 页面',
+      });
+      if (!go) return { ok: false, cancelled: true };
+      try { await rpc('open_url', { url: r.pageUrlNmm }); }
+      catch (e) { return { ok: false, error: '打开浏览器失败：' + ((e && e.message) ? e.message : String(e)) }; }
+      toast('已打开 Nexus Mod 页面，请在页面点击 Mod Manager Download…', 'ok');
+      const nxm = await waitForNxmLink(plan);
+      if (!nxm) return { ok: false, error: '等待 Mod Manager Download 回调超时；请确认浏览器允许打开 nxm:// 协议后重试' };
+      toast('已收到 Nexus 下载授权，正在继续下载…');
+      try { r = await rpc('nexus_download_official', { token: plan.token, nxmUrl: nxm }); }
+      catch (e) { return { ok: false, error: 'Nexus 下载请求失败：' + ((e && e.message) ? e.message : String(e)) }; }
+      if (r && r.ok) return r;
+      if (r && r.nxmExpired) return { ok: false, error: r.error || 'Nexus 下载授权已过期，请在浏览器 Mod 页面重新点击 Mod Manager Download' };
+      return r || { ok: false, error: 'Nexus 下载失败' };
+    }
+    return r || { ok: false, error: 'Nexus 下载失败' };
   }
 
   async function installNexusMod(modId, fileId, name, actionLabel, targetName = null) {
@@ -1220,43 +1275,7 @@
     } catch (e) { showErr(e); return false; }
     finally { state.nexusBusy = false; }
   }
-  async function nexusLoginFlow() {
-    if (state.nexusLoggingIn) { toast('正在等待 Nexus 登录完成…'); return false; }
-    state.nexusLoggingIn = true;
-    const status = $('nexusLoginStatus');
-    try {
-      const opened = await rpc('nexus_login');
-      if (!opened) throw new Error('无法打开 Nexus 登录窗口');
-      toast('已打开应用内 Nexus 登录弹窗，请在里面登录；登录后会自动读取会话', 'ok');
-      if (status) status.textContent = '等待你在登录弹窗中完成登录…';
-      for (let i = 0; i < 180; i++) {
-        await new Promise((r) => setTimeout(r, 1000));
-        let res = null;
-        try { res = await rpc('nexus_read_cookie'); }
-        catch (e) { if (status) status.textContent = '读取登录状态失败：' + (e && e.message ? e.message : e); continue; }
-        if (res && res.cookie) {
-          const save = await rpc('nexus_set_cookie', { cookie: res.cookie });
-          if (!save || !save.ok) throw new Error((save && save.error) || '保存会话失败');
-          try { await rpc('nexus_close_login'); } catch { /* 忽略 */ }
-          toast('Nexus 登录成功，网页会话已加密保存', 'ok');
-          if (status) status.textContent = '登录成功';
-          await refreshNexusState();
-          state.nexusLoaded = false;
-          if (state.view === 'nexus') { renderNexusHeader(); await runNexusSearch(true); }
-          return true;
-        }
-        if (res && res.windowOpen === false) {
-          toast('登录弹窗已关闭，未检测到登录会话', 'err');
-          if (status) status.textContent = '未检测到登录会话';
-          return false;
-        }
-      }
-      toast('等待登录超时，请重新点击登录', 'err');
-      if (status) status.textContent = '等待超时';
-      return false;
-    } catch (e) { showErr(e); if (status) status.textContent = '登录失败'; return false; }
-    finally { state.nexusLoggingIn = false; }
-  }
+
   function nexusAutoSettingsDialog() {
     return new Promise((resolve) => {
       const root = $('modalRoot'); const st = state.nexusState || {};
@@ -1268,7 +1287,7 @@
           <label class="switch"><input id="dlgAutoCheck" type="checkbox" ${st.autoCheckOnStart ? 'checked' : ''}><span class="switch-slider"></span></label>
         </div>
         <div class="auto-row">
-          <div><strong>发现更新后自动下载并安装</strong><span>默认关闭：只显示小框，点击后查看版本细节并确认更新；开启后会跳过询问直接更新全部（需要应用内登录会话且游戏未运行）。</span></div>
+<div><strong>发现更新后自动下载并安装</strong><span>默认关闭：只显示小框，点击后查看版本细节并确认更新；开启后会跳过询问直接更新全部（需要先在 Nexus 页面配置并验证 API Key，且游戏未运行；免费账号仍可能需要在浏览器点击 Mod Manager Download）。</span></div>
           <label class="switch"><input id="dlgAutoInstall" type="checkbox" ${st.autoInstallUpdates ? 'checked' : ''}><span class="switch-slider"></span></label>
         </div>
         <div class="modal-actions"><button class="btn" id="autoCancel">取消</button><button class="btn primary" id="autoSave">保存设置</button></div>
@@ -1346,8 +1365,8 @@
         toast(`自动检查：发现 ${r.updateCount} 个 Mod 有可用更新，点击模组页的小框查看`, 'ok');
       }
       if (state.nexusState && state.nexusState.autoInstallUpdates && r.updateCount > 0) {
-        if (state.nexusState.hasSessionCookie) await applyModUpdates((r.updates || []).map((u) => u.modName), true);
-        else toast('自动安装需要先在 Nexus 页面通过应用内弹窗登录', 'err');
+        if (state.nexusState.hasApiKey) await applyModUpdates((r.updates || []).map((u) => u.modName), true);
+        else toast('自动更新需要先在 Nexus 页面配置并验证 API Key', 'err');
       }
     } catch (e) {
       if (manual || !opts.silent) showErr(e);
@@ -1410,12 +1429,9 @@
     if (state.nexusBusy) { toast('已有下载/更新任务正在进行，请稍候…'); return false; }
     if (!names || !names.length) { toast('请至少勾选一个 Mod', 'err'); return false; }
     if (!state.nexusState) await refreshNexusState();
-    if (!state.nexusState || !state.nexusState.hasSessionCookie) {
-      if (!(await ensureNexusLoginForDownload())) return false;
-    }
-    if (!autoMode) {
-      const guide = await showNexusDownloadGuide('', names.length);
-      if (!guide) return false;
+    if (!state.nexusState || !state.nexusState.hasApiKey) {
+      if (autoMode) { toast('自动更新需要先在 Nexus 页面配置并验证 API Key', 'err'); return false; }
+      if (!(await ensureNexusApiKeyForDownload())) return false;
     }
     state.nexusBusy = true;
     const pending = [...state.modUpdates];
@@ -1426,7 +1442,7 @@
         if (!u) continue;
         toast(`正在更新 ${u.nexusName || u.modName}（${i + 1}/${names.length}）：v${u.localVersion} → v${u.latestVersion}…`);
         try {
-          const r = await browserInstallNexusMod(u.modId, null, u.modName, u.nexusName || u.modName, { skipGuide: true });
+          const r = await browserInstallNexusMod(u.modId, null, u.modName, u.nexusName || u.modName);
           if (r && r.ok) succeeded.push(u.modName);
           else {
             failed.push({ name: u.modName, error: (r && r.error) || '更新失败' });
@@ -1615,23 +1631,11 @@
     $('btnOpenRepo').onclick = () => rpc('open_url', { url: 'https://github.com/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher' }).catch(showErr);
 
     // Nexus Mods 搜索 / 下载 / 自动更新
-    $('btnNexusLoginStart').onclick = nexusLoginFlow;
-    $('btnNexusLogin').onclick = nexusLoginFlow;
-    $('btnNexusReadCookie').onclick = async () => {
-      try {
-        const res = await rpc('nexus_read_cookie');
-        if (!res || !res.cookie) {
-          toast(res && res.windowOpen === false ? '登录窗口尚未打开，请先点击「打开 Nexus 登录窗口」' : '登录窗口中还没有检测到 Nexus 登录会话，请先完成登录', 'err');
-          return;
-        }
-        const saved = await rpc('nexus_set_cookie', { cookie: res.cookie });
-        if (!saved || !saved.ok) throw new Error((saved && saved.error) || '保存会话失败');
-        try { await rpc('nexus_close_login'); } catch { /* 忽略 */ }
-        toast('Nexus 登录会话已加密保存', 'ok');
-        await refreshNexusState(); state.nexusLoaded = false;
-        renderNexusHeader(); await runNexusSearch(true);
-      } catch (e) { showErr(e); }
-    };
+    $('btnNexusLogin').onclick = () => { state.nexusEditKey = true; renderNexusHeader(); const input = $('nexusApiKeyInput'); if (input) input.focus(); };
+    $('btnNexusSaveKey').onclick = saveNexusApiKey;
+    $('nexusApiKeyInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') saveNexusApiKey(); });
+    $('btnNexusGetKey').onclick = () => rpc('open_url', { url: 'https://www.nexusmods.com/settings/api-keys' }).catch(showErr);
+    $('btnNexusClearKey').onclick = clearNexusApiKey;
     $('btnNexusSearch').onclick = () => runNexusSearch(true);
     $('nexusSearch').addEventListener('keydown', (e) => { if (e.key === 'Enter') runNexusSearch(true); });
     $('nexusSort').addEventListener('change', () => runNexusSearch(true));

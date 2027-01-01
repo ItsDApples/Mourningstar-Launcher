@@ -101,8 +101,12 @@
       added: ['Crosshair HUD'], removed: ['Scoreboard', 'Hub Hotkeys', 'Spidey Sense', 'Tertium Explorer', 'Buff HUD Improvements'],
       kept: ['NumericUI', 'Enhanced Weapon Info', 'Healthbars'], reordered: true, moved: ['Healthbars', 'NumericUI', 'Enhanced Weapon Info'], missingOnDisk: [],
     };
-    if (method === 'nexus_state') return { ok: true, hasSessionCookie: previewLoggedIn, cookieSource: previewLoggedIn ? 'dpapi' : 'none', gameDomain: 'warhammer40kdarktide', autoCheckOnStart: true, autoInstallUpdates: false, excludeAdult: true, lastCheck: '2026-12-30T21:50:00', lastResult: '2 个更新可用', trackedCount: nexusTracking.length, updateCount: 2, tracking: nexusTracking };
-    const installedCheckResult = { ok: true, checkedAt: '2027-01-01T10:20:00', totalMods: 18, matchedCount: 16, updateCount: installedUpdates.length, updates: installedUpdates, matched: installedUpdates, unmatched: [{ modName: 'Local Test Mod', localVersion: '0.1' }], failed: [], needLogin: !previewLoggedIn };
+    if (method === 'nexus_state') return { ok: true, hasApiKey: previewLoggedIn, keySource: previewLoggedIn ? 'dpapi' : 'none', gameDomain: 'warhammer40kdarktide', autoCheckOnStart: true, autoInstallUpdates: false, excludeAdult: true, lastCheck: '2026-12-30T21:50:00', lastResult: '2 个更新可用', trackedCount: nexusTracking.length, updateCount: 2, tracking: nexusTracking };
+    if (method === 'nexus_validate_key') return previewLoggedIn ? { ok: true, name: 'PreviewPlayer', isPremium: false, userId: '1' } : { ok: false, needKey: true, error: '尚未配置 Nexus API Key' };
+    if (method === 'nexus_set_key') { previewLoggedIn = true; return { ok: true, keySource: 'dpapi' }; }
+    if (method === 'nexus_clear_key') { previewLoggedIn = false; return { ok: true }; }
+    if (method === 'nexus_take_nxm_links') return [];
+    const installedCheckResult = { ok: true, checkedAt: '2027-01-01T10:20:00', totalMods: 18, matchedCount: 16, updateCount: installedUpdates.length, updates: installedUpdates, matched: installedUpdates, unmatched: [{ modName: 'Local Test Mod', localVersion: '0.1' }], failed: [], needKey: !previewLoggedIn };
     if (method === 'nexus_check_installed') return installedCheckResult;
     if (method === 'nexus_check_installed_start') return { ok: true, started: true, running: true, jobId: 1 };
     if (method === 'nexus_check_installed_status') return { ok: true, jobId: 1, running: false, result: installedCheckResult, error: null };

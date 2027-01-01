@@ -6,6 +6,47 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
+/// 单实例模式下由 `nxm://` 回调传入、等待前端领取的下载链接。
+#[derive(Default)]
+pub struct NxmQueue(pub Mutex<Vec<String>>);
+
+pub fn enqueue_nxm_args<R: tauri::Runtime>(app: &tauri::AppHandle<R>, argv: Vec<String>) {
+    let queue = app.state::<NxmQueue>();
+    let Ok(mut items) = queue.0.lock() else { return; };
+    for arg in argv {
+        if arg.to_ascii_lowercase().starts_with("nxm://") && !items.contains(&arg) {
+            items.push(arg);
+        }
+    }
+}
+
+#[tauri::command]
+pub fn nexus_take_nxm_links(queue: tauri::State<'_, NxmQueue>) -> Vec<String> {
+    let mut items = queue.0.lock().unwrap_or_else(|e| e.into_inner());
+    std::mem::take(&mut *items)
+}
+
+/// 注册当前用户级的 `nxm://` 协议处理器（指向当前安装的可执行文件，不写系统级注册表）。
+#[cfg(target_os = "windows")]
+pub fn register_nxm_handler() {
+    if let Ok(exe) = std::env::current_exe() {
+        let exe = exe.to_string_lossy();
+        let command = format!("\"{exe}\" \"%1\"");
+        let _ = std::process::Command::new("reg")
+            .args(["add", r"HKCU\Software\Classes\nxm", "/ve", "/d", "URL:NXM Protocol", "/f"])
+            .output();
+        let _ = std::process::Command::new("reg")
+            .args(["add", r"HKCU\Software\Classes\nxm", "/v", "URL Protocol", "/d", "", "/f"])
+            .output();
+        let _ = std::process::Command::new("reg")
+            .args(["add", r"HKCU\Software\Classes\nxm\shell\open\command", "/ve", "/d", command.as_str(), "/f"])
+            .output();
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn register_nxm_handler() {}
+
 #[tauri::command]
 pub fn nexus_login(app: AppHandle) -> Result<bool, String> {
     if let Some(win) = app.get_webview_window("nexus-login") {

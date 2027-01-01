@@ -117,11 +117,11 @@ def main():
         page.screenshot(path=str(out / "11-context-menu-1180x790.png"))
         results.append({"shot": "11-context-menu-1180x790.png", "state": page.evaluate("() => ({ visible: !document.getElementById('modContextMenu').classList.contains('hidden'), count: document.querySelectorAll('#modContextMenu button').length, labels: Array.from(document.querySelectorAll('#modContextMenu button span')).map(x => x.textContent) })")})
         page.keyboard.press("Escape"); page.wait_for_timeout(150)
-        # Logged-out login box (own WebView2 login window; no API key/manual cookie UI)
+        # API Key not configured: key form visible, search page remains usable, old WebView login controls are gone
         page.evaluate("window.__PREVIEW_SET_LOGGED_IN__(false)")
         page.locator('.nav-btn[data-view="nexus"]').click(); page.wait_for_timeout(650)
         page.screenshot(path=str(out / "12-nexus-login-1180x790.png"))
-        results.append({"shot": "12-nexus-login-1180x790.png", "state": page.evaluate("() => ({ loginVisible: !document.getElementById('nexusLoginBox').classList.contains('hidden'), mainHidden: document.getElementById('nexusMain').classList.contains('hidden'), startButton: document.getElementById('btnNexusLoginStart').textContent, hasApiKeyInput: !!document.getElementById('nexusKeyInput') })")})
+        results.append({"shot": "12-nexus-login-1180x790.png", "state": page.evaluate("() => ({ loginVisible: !document.getElementById('nexusLoginBox').classList.contains('hidden'), mainHidden: document.getElementById('nexusMain').classList.contains('hidden'), saveButton: document.getElementById('btnNexusSaveKey').textContent, getKeyButton: document.getElementById('btnNexusGetKey').textContent, hasApiKeyInput: !!document.getElementById('nexusApiKeyInput'), oldLoginButtonGone: !document.getElementById('btnNexusLoginStart'), oldCookieButtonGone: !document.getElementById('btnNexusReadCookie') })")})
         # Independent import choices: load-order and mods-folder each have replace / merge / keep
         page.locator('.nav-btn[data-view="mods"]').click(); page.wait_for_timeout(400)
         page.set_input_files("#importFile", {"name": "pack.zip", "mimeType": "application/zip", "buffer": b"PK\x03\x04"})
@@ -153,7 +153,7 @@ def main():
         elif shot.startswith("17-") and (st.get("iconColor") != "rgb(255, 45, 85)" or st.get("stored") != "#ff2d55" or st.get("followPressed") != "false"): bad.append(r)
         elif shot.startswith("09-") and (st.get("theme") != "rage" or st.get("active") != "view-mods"): bad.append(r)
         elif shot.startswith("11-") and (not st.get("visible") or st.get("count") != 2 or st.get("labels") != ["启用此模组", "打开 Mod 目录"]): bad.append(r)
-        elif shot.startswith("12-") and (not st.get("loginVisible") or not st.get("mainHidden") or st.get("startButton") != "打开 Nexus 登录窗口" or st.get("hasApiKeyInput")): bad.append(r)
+        elif shot.startswith("12-") and (not st.get("loginVisible") or st.get("mainHidden") or st.get("saveButton") != "保存并验证" or st.get("getKeyButton") != "获取 API Key" or not st.get("hasApiKeyInput") or not st.get("oldLoginButtonGone") or not st.get("oldCookieButtonGone")): bad.append(r)
         elif shot.startswith("13-") and (not st.get("dialog") or st.get("groups") != 2 or st.get("options") != 6 or st.get("active") != ["list:merge", "folder:merge"]): bad.append(r)
         elif shot.startswith("14-") and (not st.get("enabled") or not st.get("optionsVisible") or st.get("tiles") != 3 or not st.get("hasDeps") or not st.get("hasRebuild") or not st.get("hasSim")): bad.append(r)
     if bad or errors:

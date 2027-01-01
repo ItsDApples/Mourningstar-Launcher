@@ -77,11 +77,14 @@ public sealed class NexusTests : IDisposable
     private readonly FakeNexusHandler _handler = new();
     private readonly Workspace _ws;
     private readonly string? _oldCookieEnv;
+    private readonly string? _oldApiKeyEnv;
 
     public NexusTests()
     {
         _oldCookieEnv = Environment.GetEnvironmentVariable("NEXUS_SESSION_COOKIE");
         Environment.SetEnvironmentVariable("NEXUS_SESSION_COOKIE", null);
+        _oldApiKeyEnv = Environment.GetEnvironmentVariable("NEXUS_API_KEY");
+        Environment.SetEnvironmentVariable("NEXUS_API_KEY", null);
         _root = Path.Combine(Path.GetTempPath(), "dmm_nexus_tests_" + Guid.NewGuid().ToString("N"));
         _data = Path.Combine(_root, "data");
         _game = Path.Combine(_root, "game");
@@ -94,6 +97,7 @@ public sealed class NexusTests : IDisposable
     public void Dispose()
     {
         Environment.SetEnvironmentVariable("NEXUS_SESSION_COOKIE", _oldCookieEnv);
+        Environment.SetEnvironmentVariable("NEXUS_API_KEY", _oldApiKeyEnv);
         try { if (Directory.Exists(_root)) Directory.Delete(_root, true); } catch { }
     }
 
@@ -257,5 +261,57 @@ public sealed class NexusTests : IDisposable
         var replay = JsonDefaults.ToJson(_ws.NexusInstallBrowserDownload(token2!, "https://files.nexus-cdn.com/files/TestModX-2.0.0.zip"));
         Assert.Contains("\"ok\": false", replay);
         Assert.Contains("下载会话已失效", replay);
+    }
+
+    [Fact]
+    public void OfficialDownload_WithApiKey_PremiumGetsDirectLink()
+    {
+        Environment.SetEnvironmentVariable("NEXUS_API_KEY", "test-api-key");
+        var prep = JsonDefaults.ToJson(_ws.NexusPrepareOfficialDownload(500, null, null));
+        Assert.Contains("\"ok\": true", prep);
+        using var pdoc = JsonDocument.Parse(prep);
+        var token = pdoc.RootElement.GetProperty("token").GetString();
+        var res = JsonDefaults.ToJson(_ws.NexusBeginOfficialDownload(token!, null));
+        Assert.Contains("\"ok\": true", res);
+        Assert.Contains("\"downloadSource\": \"official-rest\"", res);
+        Assert.Contains("Nexus 官方直链", res);
+        Assert.Equal("test-api-key", _handler.LastApiKey);
+        Assert.Contains(_handler.Requests, r => r.Contains("/files/777/download_link.json"));
+    }
+
+    [Fact]
+    public void OfficialDownload_FreeAccountRequiresNxmThenRetriesWithKeyAndExpires()
+    {
+        Environment.SetEnvironmentVariable("NEXUS_API_KEY", "test-api-key");
+        _handler.ForbidLink = true;
+        var prep = JsonDefaults.ToJson(_ws.NexusPrepareOfficialDownload(500, null, null));
+        using var pdoc = JsonDocument.Parse(prep);
+        var token = pdoc.RootElement.GetProperty("token").GetString();
+        var first = JsonDefaults.ToJson(_ws.NexusBeginOfficialDownload(token!, null));
+        Assert.Contains("\"premiumRequired\": true", first);
+        Assert.Contains("nmm=1", first);
+        _handler.ForbidLink = false;
+        var nxm = "nxm://warhammer40kdarktide/mods/500/files/777?key=abc%2B1&expires=1794200000";
+        var second = JsonDefaults.ToJson(_ws.NexusBeginOfficialDownload(token!, nxm));
+        Assert.Contains("\"ok\": true", second);
+        Assert.Contains("\"downloadSource\": \"official-rest\"", second);
+        Assert.Contains(_handler.Requests, r => r.Contains("download_link.json?key=abc%2B1&expires=1794200000"));
+        Assert.Equal("test-api-key", _handler.LastApiKey);
+    }
+
+    [Fact]
+    public void ApiKey_SaveValidateAndClear_RoundTrip()
+    {
+        var saved = JsonDefaults.ToJson(_ws.SaveNexusApiKey("saved-key"));
+        Assert.Contains("\"ok\": true", saved);
+        Assert.Contains("\"hasApiKey\": true", JsonDefaults.ToJson(_ws.GetNexusState()));
+        Assert.Contains("\"keySource\": \"dpapi\"", JsonDefaults.ToJson(_ws.GetNexusState()));
+        var validated = JsonDefaults.ToJson(_ws.ValidateNexusApiKey());
+        Assert.Contains("\"ok\": true", validated);
+        Assert.Contains("\"name\": \"Tester\"", validated);
+        Assert.Contains("\"isPremium\": true", validated);
+        Assert.Equal("saved-key", _handler.LastApiKey);
+        _ws.ClearNexusApiKey();
+        Assert.Contains("\"hasApiKey\": false", JsonDefaults.ToJson(_ws.GetNexusState()));
     }
 }

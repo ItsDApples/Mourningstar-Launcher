@@ -40,6 +40,7 @@ public sealed partial class Workspace
     public HttpMessageHandler? NexusHandler { get; set; }
 
     public string NexusCookieFile => Path.Combine(Paths.DataDir, "nexus_cookie.dat");
+    public string NexusApiKeyFile => Path.Combine(Paths.DataDir, "nexus_api_key.dat");
     private string NexusSettingsFile => Path.Combine(Paths.DataDir, "nexus_settings.json");
     private string NexusTrackingFile => Path.Combine(Paths.DataDir, "nexus_tracking.json");
     public string NexusDownloadsDir => Path.Combine(Paths.DataDir, "downloads");
@@ -62,7 +63,7 @@ public sealed partial class Workspace
         try
         {
             Marshal.Copy(bytes, 0, input.pbData, bytes.Length);
-            if (!CryptProtectData(ref input, "DMM-Nexus-API-Key", IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 0, out var output))
+            if (!CryptProtectData(ref input, "Mourningstar-Nexus-API-Key", IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 0, out var output))
                 throw new InvalidOperationException("DPAPI 加密失败: " + Marshal.GetLastWin32Error());
             try
             {
@@ -97,6 +98,81 @@ public sealed partial class Workspace
             finally { LocalFree(output.pbData); }
         }
         finally { Marshal.FreeHGlobal(input.pbData); }
+    }
+
+    private (string? Key, string Source) GetNexusApiKeyInfo()
+    {
+        var env = Environment.GetEnvironmentVariable("NEXUS_API_KEY");
+        if (!string.IsNullOrWhiteSpace(env)) return (env.Trim(), "env");
+        try
+        {
+            if (File.Exists(NexusApiKeyFile))
+            {
+                var blob = Convert.FromBase64String(File.ReadAllText(NexusApiKeyFile, Encoding.ASCII).Trim());
+                var key = UnprotectForCurrentUser(blob).Trim();
+                if (key.Length > 0) return (key, "dpapi");
+            }
+        }
+        catch { /* 损坏/换用户后按未配置处理 */ }
+        return (null, "none");
+    }
+
+    public object SaveNexusApiKey(string key)
+    {
+        try
+        {
+            var clean = (key ?? "").Trim();
+            if (clean.Length == 0)
+            {
+                if (File.Exists(NexusApiKeyFile)) File.Delete(NexusApiKeyFile);
+                return new { ok = true, cleared = true };
+            }
+            Directory.CreateDirectory(Paths.DataDir);
+            var blob = ProtectForCurrentUser(clean);
+            File.WriteAllText(NexusApiKeyFile, Convert.ToBase64String(blob), Encoding.ASCII);
+            return new { ok = true, keySource = "dpapi" };
+        }
+        catch (Exception ex) { return new { ok = false, error = ex.Message }; }
+    }
+
+    public object ClearNexusApiKey()
+    {
+        try { if (File.Exists(NexusApiKeyFile)) File.Delete(NexusApiKeyFile); return new { ok = true }; }
+        catch (Exception ex) { return new { ok = false, error = ex.Message }; }
+    }
+
+    public object ValidateNexusApiKey()
+    {
+        var (key, _) = GetNexusApiKeyInfo();
+        if (key == null) return new { ok = false, needKey = true, error = "尚未配置 Nexus API Key" };
+        try
+        {
+            using var client = CreateNexusClient();
+            using var req = new HttpRequestMessage(HttpMethod.Get, "https://api.nexusmods.com/v1/users/validate.json");
+            req.Headers.TryAddWithoutValidation("apikey", key);
+            req.Headers.TryAddWithoutValidation("Application-Name", "Mourningstar");
+            req.Headers.TryAddWithoutValidation("Application-Version", Constants.Version);
+            req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+            using var resp = client.SendAsync(req).GetAwaiter().GetResult();
+            var body = resp.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+            if (!resp.IsSuccessStatusCode)
+            {
+                var msg = resp.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden
+                    ? "Nexus API Key 无效或已过期"
+                    : $"Nexus 验证返回 HTTP {(int)resp.StatusCode}：{ShortBody(body)}";
+                return new { ok = false, status = (int)resp.StatusCode, error = msg };
+            }
+            using var doc = JsonDocument.Parse(body);
+            var r = doc.RootElement;
+            string S(string n) => r.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.String ? (v.GetString() ?? "") : "";
+            bool B(string n) => r.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.True;
+            return new
+            {
+                ok = true, name = S("name"), userId = r.TryGetProperty("user_id", out var uid) ? uid.GetRawText() : "",
+                isPremium = B("is_premium"), isSupporter = B("is_supporter"), profileUrl = S("profile_url"),
+            };
+        }
+        catch (Exception ex) { return new { ok = false, error = "连接 Nexus 失败：" + ex.Message }; }
     }
 
     /// <summary>旧版官方 API Key 已废弃；启动时删除遗留的 nexus_key.dat。</summary>
@@ -205,11 +281,12 @@ public sealed partial class Workspace
     public object GetNexusState()
     {
         var (cookie, cookieSource) = GetNexusCookieInfo();
+        var (key, keySource) = GetNexusApiKeyInfo();
         var settings = LoadNexusSettings();
         var tracking = LoadNexusTracking();
             return new
             {
-                ok = true, gameDomain = NexusDomain, hasSessionCookie = cookie != null, cookieSource,
+                ok = true, gameDomain = NexusDomain, hasApiKey = key != null, keySource, hasSessionCookie = cookie != null, cookieSource,
                 hostsRelay = DetectNexusHostsRelay() ?? "",
             autoCheckOnStart = settings.AutoCheckOnStart, autoInstallUpdates = settings.AutoInstallUpdates,
             excludeAdult = settings.ExcludeAdult, lastCheck = settings.LastCheck, lastResult = settings.LastResult,
@@ -646,13 +723,132 @@ query ModDetail($modId: ID!, $gameId: ID!) {
                     ok = false, requiresManual = true, webSessionConfigured = true, pageUrl = plan.PageUrl + "?tab=files", modId, fileId = plan.FileId,
                     error = "网页会话直链失败：" + webError + "。会话可能已过期，请重新点击「重新登录」；也可以打开网页手动下载。",
                 };
-            return CompleteNexusDownload(plan, uri);
+            return CompleteNexusDownload(plan, uri, "webview-session");
         }
         catch (Exception ex) { return new { ok = false, error = "Nexus 下载/安装失败：" + ex.Message }; }
     }
 
+    private static bool TryParseNxmDownload(string? raw, out int modId, out int fileId, out string key, out string expires)
+    {
+        modId = fileId = 0; key = expires = "";
+        if (!Uri.TryCreate(raw, UriKind.Absolute, out var uri) || !uri.Scheme.Equals("nxm", StringComparison.OrdinalIgnoreCase)
+            || !uri.Host.Equals(NexusDomain, StringComparison.OrdinalIgnoreCase)) return false;
+        var parts = uri.AbsolutePath.Trim('/').Split('/');
+        if (parts.Length != 4 || parts[0] != "mods" || parts[2] != "files"
+            || !int.TryParse(parts[1], out modId) || !int.TryParse(parts[3], out fileId)) return false;
+        foreach (var pair in uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var kv = pair.Split('=', 2);
+            var val = kv.Length > 1 ? WebUtility.UrlDecode(kv[1]) : "";
+            if (kv[0].Equals("key", StringComparison.OrdinalIgnoreCase)) key = val;
+            else if (kv[0].Equals("expires", StringComparison.OrdinalIgnoreCase)) expires = val;
+        }
+        return key.Length > 0 && expires.Length > 0;
+    }
+
+    private string StorePendingNexusDownload(NexusDownloadPlan plan)
+    {
+        var token = Guid.NewGuid().ToString("N");
+        lock (_pendingNexusDownloadsLock)
+        {
+            if (_pendingNexusDownloads.Count > 32)
+                foreach (var oldKey in _pendingNexusDownloads.Keys.Take(_pendingNexusDownloads.Count - 16).ToList()) _pendingNexusDownloads.Remove(oldKey);
+            _pendingNexusDownloads[token] = plan;
+        }
+        return token;
+    }
+
+    /// <summary>新的官方下载第一步：解析文件、要求 API Key、生成一次性 token。</summary>
+    public object NexusPrepareOfficialDownload(int modId, int? fileId, string? targetName)
+    {
+        if (!GameDirValid) return new { ok = false, error = "请先设置正确的游戏目录" };
+        if (IsGameRunning()) return new { ok = false, error = "游戏运行中，Mod 写操作已锁定；请先关闭游戏" };
+        var (key, _) = GetNexusApiKeyInfo();
+        if (key == null) return new { ok = false, needKey = true, error = "请先在 Nexus 页面配置并验证 API Key" };
+        if (!TryBuildNexusDownloadPlan(modId, fileId, targetName, out var plan, out var error))
+            return new { ok = false, error };
+        var token = StorePendingNexusDownload(plan);
+        return new
+        {
+            ok = true, token, modId = plan.ModId, fileId = plan.FileId, modName = plan.ModName, version = plan.Version,
+            fileName = plan.FileName, pageUrl = plan.PageUrl,
+            pageUrlNmm = $"{plan.PageUrl}?tab=files&file_id={plan.FileId}&nmm=1",
+        };
+    }
+
     /// <summary>
-    /// 第一步（界面下载/更新）：解析目标文件并生成一次性 token。
+    /// 官方 REST 下载：GET /v1/games/{game}/mods/{modId}/files/{fileId}/download_link.json（apikey 请求头）。
+    /// Premium 直接返回直链；免费账号返回 403 → 前端让用户在浏览器 Mod 页面点击 Mod Manager Download，
+    /// 收到 nxm://...?key=&amp;expires= 后带 key/expires 再请求同一个 REST 接口。
+    /// </summary>
+    public object NexusBeginOfficialDownload(string token, string? nxmUrl)
+    {
+        NexusDownloadPlan? plan;
+        lock (_pendingNexusDownloadsLock)
+        {
+            if (!_pendingNexusDownloads.TryGetValue(token ?? "", out plan)) plan = null;
+        }
+        if (plan == null) return new { ok = false, error = "Nexus 下载会话已失效，请重新点击下载" };
+        if (!GameDirValid) return new { ok = false, error = "请先设置正确的游戏目录" };
+        if (IsGameRunning()) return new { ok = false, error = "游戏运行中，Mod 写操作已锁定；请先关闭游戏" };
+        var (key, _) = GetNexusApiKeyInfo();
+        if (key == null) return new { ok = false, needKey = true, error = "请先在 Nexus 页面配置并验证 API Key" };
+        var nxmKey = "";
+        var nxmExpires = "";
+        if (!string.IsNullOrWhiteSpace(nxmUrl))
+        {
+            if (!TryParseNxmDownload(nxmUrl, out var nm, out var nf, out nxmKey, out nxmExpires) || nm != plan.ModId || nf != plan.FileId)
+                return new { ok = false, nxmMismatch = true, error = "收到的 nxm 回调链接与当前下载的 Mod/文件不匹配" };
+        }
+        try
+        {
+            using var client = CreateNexusClient(TimeSpan.FromMinutes(2));
+            var url = $"https://api.nexusmods.com/v1/games/{NexusDomain}/mods/{plan.ModId}/files/{plan.FileId}/download_link.json";
+            if (nxmKey.Length > 0) url += $"?key={Uri.EscapeDataString(nxmKey)}&expires={Uri.EscapeDataString(nxmExpires)}";
+            using var req = new HttpRequestMessage(HttpMethod.Get, url);
+            req.Headers.TryAddWithoutValidation("apikey", key);
+            req.Headers.TryAddWithoutValidation("Application-Name", "Mourningstar");
+            req.Headers.TryAddWithoutValidation("Application-Version", Constants.Version);
+            req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+            using var resp = client.SendAsync(req).GetAwaiter().GetResult();
+            var body = resp.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+            var status = (int)resp.StatusCode;
+            if (resp.StatusCode == HttpStatusCode.Unauthorized)
+                return new { ok = false, invalidKey = true, status, error = "Nexus API Key 无效或已过期" };
+            if (resp.StatusCode == HttpStatusCode.Forbidden && nxmKey.Length == 0)
+                return new
+                {
+                    ok = false, premiumRequired = true, token, modId = plan.ModId, fileId = plan.FileId, modName = plan.ModName,
+                    pageUrlNmm = $"{plan.PageUrl}?tab=files&file_id={plan.FileId}&nmm=1",
+                    message = "Nexus 官方 REST 接口对免费账号返回 403：请在浏览器 Mod 页面点击 Mod Manager Download。",
+                };
+            if (resp.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Gone or HttpStatusCode.NotFound)
+                return new { ok = false, nxmExpired = true, status, error = "Nexus 拒绝下载授权，授权可能已过期；请在浏览器 Mod 页面重新点击 Mod Manager Download" };
+            if (!resp.IsSuccessStatusCode)
+                return new { ok = false, status, error = $"Nexus 官方下载接口返回 HTTP {status}：{ShortBody(body)}" };
+            string? uri = null;
+            using var doc = JsonDocument.Parse(body);
+            var root = doc.RootElement;
+            var arr = root.ValueKind == JsonValueKind.Array ? root
+                : root.ValueKind == JsonValueKind.Object && root.TryGetProperty("result", out var rr) && rr.ValueKind == JsonValueKind.Array ? rr : default;
+            if (arr.ValueKind == JsonValueKind.Array)
+                foreach (var link in arr.EnumerateArray())
+                {
+                    if (link.ValueKind != JsonValueKind.Object) continue;
+                    string? candidate = null;
+                    if (link.TryGetProperty("URI", out var up) && up.ValueKind == JsonValueKind.String) candidate = up.GetString();
+                    else if (link.TryGetProperty("uri", out var lp) && lp.ValueKind == JsonValueKind.String) candidate = lp.GetString();
+                    if (!string.IsNullOrWhiteSpace(candidate) && IsAllowedNexusDownloadUri(candidate, out _)) { uri = candidate; break; }
+                }
+            if (uri == null) return new { ok = false, error = "Nexus 官方接口没有返回可用的下载地址" };
+            lock (_pendingNexusDownloadsLock) { _pendingNexusDownloads.Remove(token!); }
+            return CompleteNexusDownload(plan, uri);
+        }
+        catch (Exception ex) { return new { ok = false, error = "Nexus 官方下载请求失败：" + ex.Message }; }
+    }
+
+    /// <summary>
+    /// 第一步（旧版 WebView 下载，保留兼容）：解析目标文件并生成一次性 token。
     /// 随后由前端调用 Tauri 的 nexus_browser_download_url，在应用自己的 WebView2 页面上下文（真实浏览器 UA/Cookie/Cloudflare 校验）中调用 GenerateDownloadUrl。
     /// </summary>
     public object NexusPrepareBrowserDownload(int modId, int? fileId, string? targetName)
@@ -697,10 +893,10 @@ query ModDetail($modId: ID!, $gameId: ID!) {
         if (IsGameRunning()) return new { ok = false, error = "游戏运行中，Mod 写操作已锁定；请先关闭游戏" };
         if (!IsAllowedNexusDownloadUri(downloadUrl, out _))
             return new { ok = false, error = "Nexus 返回的下载地址不在允许的 Nexus 域名下" };
-        return CompleteNexusDownload(plan, downloadUrl);
+        return CompleteNexusDownload(plan, downloadUrl, "webview-session");
     }
 
-    private object CompleteNexusDownload(NexusDownloadPlan plan, string uri)
+    private object CompleteNexusDownload(NexusDownloadPlan plan, string uri, string downloadSource = "official-rest")
     {
         try
         {
@@ -716,8 +912,11 @@ query ModDetail($modId: ID!, $gameId: ID!) {
             {
                 dlReq.Headers.TryAddWithoutValidation("User-Agent", BrowserUserAgent);
                 dlReq.Headers.TryAddWithoutValidation("Referer", plan.PageUrl + "?tab=files");
-                var (sessionCookie, _) = GetNexusCookieInfo();
-                if (sessionCookie != null) dlReq.Headers.TryAddWithoutValidation("Cookie", sessionCookie);
+                if (downloadSource == "webview-session")
+                {
+                    var (sessionCookie, _) = GetNexusCookieInfo();
+                    if (sessionCookie != null) dlReq.Headers.TryAddWithoutValidation("Cookie", sessionCookie);
+                }
                 using var dlResp = client.SendAsync(dlReq, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult();
                 if (!dlResp.IsSuccessStatusCode)
                     return new { ok = false, error = $"下载 CDN 返回 HTTP {(int)dlResp.StatusCode}，请稍后重试或到网页手动下载", pageUrl = plan.PageUrl + "?tab=files" };
@@ -758,8 +957,8 @@ query ModDetail($modId: ID!, $gameId: ID!) {
             {
                 ok = true, modId = plan.ModId, name = plan.ModName, version = existing.Version, latestVersion = existing.Version,
                 fileId = plan.FileId, fileName = plan.FileName, installedName, updated = wasUpdate, downloadedFile = diskPath,
-                sizeBytes = bytes.LongLength, downloadSource = "webview-session",
-                message = $"{(wasUpdate ? "已更新" : "已安装")} {plan.ModName} {existing.Version}（通过 Nexus · 应用内网页直链）",
+                sizeBytes = bytes.LongLength, downloadSource,
+                message = $"{(wasUpdate ? "已更新" : "已安装")} {plan.ModName} {existing.Version}（{(downloadSource == "official-rest" ? "Nexus 官方直链" : "通过 Nexus · 应用内网页直链")}）",
             };
         }
         catch (Exception ex) { return new { ok = false, error = "Nexus 下载/安装失败：" + ex.Message }; }
@@ -915,11 +1114,11 @@ query ModDetail($modId: ID!, $gameId: ID!) {
             }
         }
         if (trackingDirty) SaveNexusTracking(tracking);
-        var (cookie, _) = GetNexusCookieInfo();
+        var (key, _) = GetNexusApiKeyInfo();
         return new
         {
             ok = true, checkedAt = now, totalMods = mods.Count, matchedCount = matched.Count, updateCount = updates.Count,
-            updates, matched, unmatched, failed, needLogin = cookie == null, concurrency = maxDegree,
+            updates, matched, unmatched, failed, needKey = key == null, concurrency = maxDegree,
         };
     }
 

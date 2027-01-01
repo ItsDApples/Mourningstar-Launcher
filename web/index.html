@@ -199,14 +199,15 @@
         <section class="view" id="view-nexus">
           <div id="nexusLoginBox" class="nexus-setup hidden">
             <div class="row-icon big"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6"/><path d="M3.6 12h16.8M12 3.4c2.6 2.3 4 5.3 4 8.6s-1.4 6.3-4 8.6M12 3.4C9.4 5.7 8 8.7 8 12s1.4 6.3 4 8.6"/></svg></div>
-            <h3>登录 Nexus Mods</h3>
-            <p class="muted">点击下方按钮会弹出应用自己的 Nexus 登录窗口（不打开默认浏览器）。请在该窗口里登录你的账号；登录成功后应用会自动读取本次登录会话并加密保存在本机，用来搜索、下载与更新 Mod。</p>
+            <h3>配置 Nexus Mods API Key</h3>
+            <p class="muted">下载与更新使用 Nexus 官方 REST 接口：请填写你个人账号的 API Key（通过 Windows DPAPI 加密保存在本机，只发送给 Nexus 官方 API）。搜索与浏览仍可使用公开 GraphQL。</p>
             <div class="field-row">
-              <button id="btnNexusLoginStart" class="btn primary">打开 Nexus 登录窗口</button>
-              <button id="btnNexusReadCookie" class="btn accent">我已登录，读取会话</button>
-              <span id="nexusLoginStatus" class="muted small"></span>
+              <input id="nexusApiKeyInput" type="password" class="input" autocomplete="off" spellcheck="false" placeholder="粘贴 Nexus API Key（推荐）">
+              <button id="btnNexusSaveKey" class="btn primary">保存并验证</button>
+              <button id="btnNexusGetKey" class="btn accent">获取 API Key</button>
+              <button id="btnNexusClearKey" class="btn danger-ghost">清除 Key</button>
             </div>
-            <p class="muted small">登录窗口使用应用自己的 WebView2 会话，不读取 Edge/Chrome 的 Cookie 数据库，因此需要在弹窗里登录一次；Cookie 经 Windows DPAPI 加密保存，只用于获取你有权下载文件的网页直链。会话过期时点「重新登录」即可刷新。</p>
+            <p id="nexusKeyStatus" class="muted small">免费 Nexus 账号也可使用：API Key 对免费账号的官方直链接口返回 403 时，应用会打开浏览器 Mod 页面，请你点击「Mod Manager Download」，随后通过应用内注册的 nxm:// 协议自动继续下载。Premium 账号则直接由 API Key 获取官方直链。</p>
           </div>
           <div id="nexusMain" class="nexus-main hidden">
             <div class="nexus-head">
@@ -216,7 +217,7 @@
               </div>
               <div class="btn-row">
                 <button id="btnNexusAutoToggle" class="btn">自动更新设置</button>
-                <button id="btnNexusLogin" class="btn accent">重新登录</button>
+                <button id="btnNexusLogin" class="btn accent">配置 API Key</button>
               </div>
             </div>
             <div class="nexus-toolbar">
