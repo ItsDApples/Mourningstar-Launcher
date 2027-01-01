@@ -110,7 +110,7 @@
     backups: ['备份', '导入、替换、恢复前自动留档，可随时找回'],
     logs: ['日志', '读取最新控制台日志并标记错误 / 警告'],
     nexus: ['Nexus 发现', '搜索、下载并自动更新 Nexus Mods 上的暗潮模组'],
-    settings: ['设置', '游戏目录、DMF 组件与数据位置'],
+    settings: ['设置', '通用、外观主题、备份与缓存清理、关于'],
   };
   const BACKUP_TYPE = { pack: '整合包备份', dmf: 'DMF 备份', manual: '手动快照', load_order: '清单备份' };
 
