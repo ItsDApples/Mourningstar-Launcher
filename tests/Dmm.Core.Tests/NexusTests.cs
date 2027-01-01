@@ -20,7 +20,7 @@ public sealed class NexusTests : IDisposable
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var url = request.RequestUri!.ToString();
-            Requests.Add(url);
+            lock (Requests) Requests.Add(url);
             if (request.Headers.TryGetValues("Cookie", out var cookies)) CookieHeaders.Add(cookies.FirstOrDefault() ?? "");
             if (request.RequestUri.Host.EndsWith("nexus-cdn.com", StringComparison.OrdinalIgnoreCase))
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(MakeZip()) });
@@ -199,12 +199,20 @@ public sealed class NexusTests : IDisposable
         var dir = Path.Combine(_game, "mods", "TestModX");
         Directory.CreateDirectory(dir);
         File.WriteAllText(Path.Combine(dir, "TestModX.mod"), "return { version = \"1.0.0\", packages = {} }");
-        var json = JsonDefaults.ToJson(_ws.NexusCheckInstalledMods());
+        var other = Path.Combine(_game, "mods", "UnmatchedLocal");
+        Directory.CreateDirectory(other);
+        File.WriteAllText(Path.Combine(other, "UnmatchedLocal.mod"), "return { version = \"0.1.0\", packages = {} }");
+        Environment.SetEnvironmentVariable("DMM_NEXUS_CHECK_CONCURRENCY", "4");
+        string json;
+        try { json = JsonDefaults.ToJson(_ws.NexusCheckInstalledMods()); }
+        finally { Environment.SetEnvironmentVariable("DMM_NEXUS_CHECK_CONCURRENCY", null); }
         Assert.Contains("\"ok\": true", json);
-        Assert.Contains("\"totalMods\": 1", json);
+        Assert.Contains("\"totalMods\": 2", json);
         Assert.Contains("\"matchedCount\": 1", json);
         Assert.Contains("\"updateCount\": 1", json);
+        Assert.Contains("\"concurrency\": 4", json);
         Assert.Contains("\"modName\": \"TestModX\"", json);
+        Assert.Contains("\"modName\": \"UnmatchedLocal\"", json);
         Assert.Contains("\"localVersion\": \"1.0.0\"", json);
         Assert.Contains("\"latestVersion\": \"2.0.0\"", json);
         Assert.Contains("\"modId\": 500", json);

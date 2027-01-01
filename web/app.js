@@ -122,6 +122,7 @@
     modUpdatesChecking: false,
     modUpdateUnmatched: [],
     modUpdateFailed: [],
+    autoCheckStarted: false,
     devMode: false,
     myMods: [],
     myModsData: null,
@@ -1312,6 +1313,8 @@
     }
   }
   async function nexusAutoTick(manualInit = false) {
+    if (state.autoCheckStarted) return;
+    state.autoCheckStarted = true;
     try {
       const st = await refreshNexusState();
       if (!st || !st.autoCheckOnStart) return;
@@ -1519,7 +1522,6 @@
     }
     setInterval(refreshStatusOnly, 5000);
     nexusAutoTick(true);
-    setInterval(() => nexusAutoTick(false), 6 * 60 * 60 * 1000);
   }
 
   init();
