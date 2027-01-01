@@ -1,3 +1,5 @@
+**English** | [简体中文](docs/zh-CN/THIRD_PARTY_LICENSES.md)
+
 # Third-Party Component Licenses (THIRD_PARTY_LICENSES)
 
 The main application (Mourningstar Launcher) is released under the [PolyForm Noncommercial License 1.0.0](LICENSE)

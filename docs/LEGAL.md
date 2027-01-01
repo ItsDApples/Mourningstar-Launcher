@@ -1,3 +1,5 @@
+**English** | [简体中文](zh-CN/LEGAL.md)
+
 # Legal Notice, Risk Warning & Disclaimer
 
 ## Unofficial Notice

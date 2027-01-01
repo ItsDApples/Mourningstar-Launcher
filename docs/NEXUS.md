@@ -1,3 +1,5 @@
+**English** | [简体中文](zh-CN/NEXUS.md)
+
 # Nexus Mods Search, Downloads & Updates
 
 ## Data Sources & References

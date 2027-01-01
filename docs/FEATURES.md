@@ -1,3 +1,5 @@
+**English** | [简体中文](zh-CN/FEATURES.md)
+
 # Detailed Features
 
 This document is the complete feature reference for [README](../README.md). See [ARCHITECTURE.md](ARCHITECTURE.md) for architecture and data flow, and [NEXUS.md](NEXUS.md) for Nexus details.

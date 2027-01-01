@@ -64,7 +64,7 @@
 - **日志与诊断**：日志分级 / 搜索、Mod 错误排行、崩溃分析、诊断 ZIP 导出与一键定位文件。
 - **界面与设置**：浅色流光玻璃、六套主题色、新方舟星翼徽记与 Logo 自定义颜色；设置页顶部标签「通用 / 外观主题 / 备份与缓存 / 关于 / 开发者（隐藏，开启开发者模式后显示）」。
 
-> 完整功能与细节请见 **[功能详细介绍](docs/FEATURES.md)**。
+> 完整功能与细节请见 **[功能详细介绍](docs/zh-CN/FEATURES.md)**（[English](docs/FEATURES.md)）。
 
 ## 下载与安装
 
@@ -93,12 +93,12 @@ Mourningstar_v<版本>_x64-setup.exe
 
 | 文档 | 内容 |
 | --- | --- |
-| [功能详细介绍](docs/FEATURES.md) | 所有功能的完整说明与行为细节 |
-| [架构说明](docs/ARCHITECTURE.md) | 分层、模块职责、数据写入安全、清单格式与发布体积 |
-| [Nexus 集成说明](docs/NEXUS.md) | API Key、官方 REST、NXM、更新检查、网络与 hosts 中转 |
-| [构建与发布](docs/BUILDING.md) | 本地构建、依赖、CI / Release 流程与版本发布步骤 |
-| [法律声明与免责声明](docs/LEGAL.md) | 非官方声明、使用风险、免责声明、上游与第三方归属 |
-| [第三方组件许可证](THIRD_PARTY_LICENSES.md) | DMF、dtkit-patch、dt-mod-autopatch 等组件许可 |
+| [功能详细介绍](docs/zh-CN/FEATURES.md) | 所有功能的完整说明与行为细节（[English](docs/FEATURES.md)） |
+| [架构说明](docs/zh-CN/ARCHITECTURE.md) | 分层、模块职责、数据写入安全、清单格式与发布体积（[English](docs/ARCHITECTURE.md)） |
+| [Nexus 集成说明](docs/zh-CN/NEXUS.md) | API Key、官方 REST、NXM、更新检查、网络与 hosts 中转（[English](docs/NEXUS.md)） |
+| [构建与发布](docs/zh-CN/BUILDING.md) | 本地构建、依赖、CI / Release 流程与版本发布步骤（[English](docs/BUILDING.md)） |
+| [法律声明与免责声明](docs/zh-CN/LEGAL.md) | 非官方声明、使用风险、免责声明、上游与第三方归属（[English](docs/LEGAL.md)） |
+| [第三方组件许可证](docs/zh-CN/THIRD_PARTY_LICENSES.md) | DMF、dtkit-patch、dt-mod-autopatch 等组件许可（[English](THIRD_PARTY_LICENSES.md)） |
 
 ## 构建
 
@@ -108,10 +108,10 @@ Mourningstar_v<版本>_x64-setup.exe
 ./scripts/build.ps1
 ```
 
-更详细的构建依赖、产物位置与发布流程见 [构建与发布](docs/BUILDING.md)。
+更详细的构建依赖、产物位置与发布流程见 [构建与发布](docs/zh-CN/BUILDING.md)（[English](docs/BUILDING.md)）。
 
 ## 许可证与风险提示
 
 本项目采用 **PolyForm Noncommercial License 1.0.0**，**禁止商业用途**；分发须随附许可证与 Required Notice，详见 [LICENSE](LICENSE)。
 
-本项目是非官方社区工具，与 Fatshark、Games Workshop、Nexus Mods 及其关联公司无隶属、合作或背书关系。本工具会修改游戏目录、Mod 清单、DMF 组件与相关缓存；使用前请自行备份并阅读 **[法律声明、风险提示与免责声明](docs/LEGAL.md)**。
+本项目是非官方社区工具，与 Fatshark、Games Workshop、Nexus Mods 及其关联公司无隶属、合作或背书关系。本工具会修改游戏目录、Mod 清单、DMF 组件与相关缓存；使用前请自行备份并阅读 **[法律声明、风险提示与免责声明](docs/zh-CN/LEGAL.md)**（[English](docs/LEGAL.md)）。
