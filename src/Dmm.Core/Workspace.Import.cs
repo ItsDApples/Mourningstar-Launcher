@@ -444,8 +444,7 @@ public sealed partial class Workspace
                 var sb = new StringBuilder("-- Mourningstar 导出清单\n");
                 foreach (var n in list) sb.AppendLine(n);
                 var entry = zip.CreateEntry("mod_load_order.txt", CompressionLevel.Optimal);
-                using var sw = new StreamWriter(entry.Open(), new UTF8Encoding(false));
-                sw.Write(sb.ToString());
+                using (var sw = new StreamWriter(entry.Open(), new UTF8Encoding(false))) sw.Write(sb.ToString());
                 var store = LoadNotes();
                 var noteScope = mode == "all" ? exportedMods : list;
                 var exportNotes = new Dictionary<string, string>(StringComparer.Ordinal);
