@@ -427,6 +427,59 @@ public sealed class WorkspaceTests : IDisposable
         Assert.Contains("文件不存在", res2);
     }
 
+    [Fact]
+    public void StorageCleanup_RemovesExpiredBackupsAndDownloadsButKeepsRecent()
+    {
+        var backups = Path.Combine(_data, "backups");
+        var oldBackup = Path.Combine(backups, "snapshot_20250101_000000_000");
+        var newBackup = Path.Combine(backups, "snapshot_20261231_000000_000");
+        Directory.CreateDirectory(oldBackup); File.WriteAllText(Path.Combine(oldBackup, "a.txt"), "old");
+        Directory.CreateDirectory(newBackup); File.WriteAllText(Path.Combine(newBackup, "a.txt"), "new");
+        Directory.SetLastWriteTimeUtc(oldBackup, DateTime.UtcNow.AddDays(-100));
+        Directory.SetLastWriteTimeUtc(Path.Combine(oldBackup, "a.txt"), DateTime.UtcNow.AddDays(-100));
+        var downloads = Path.Combine(_data, "downloads");
+        Directory.CreateDirectory(downloads);
+        var oldZip = Path.Combine(downloads, "old.zip"); var newZip = Path.Combine(downloads, "recent.zip"); var part = Path.Combine(downloads, "active.part");
+        File.WriteAllText(oldZip, "old"); File.WriteAllText(newZip, "new"); File.WriteAllText(part, "part");
+        File.SetLastWriteTimeUtc(oldZip, DateTime.UtcNow.AddDays(-100));
+        File.SetLastWriteTimeUtc(newZip, DateTime.UtcNow.AddHours(-1));
+        File.SetLastWriteTimeUtc(part, DateTime.UtcNow.AddDays(-100));
+        _ws.SetCleanupSettings(true, 7, 30, 14, 10, 2048);
+        var res = JsonDefaults.ToJson(_ws.RunStorageCleanup(true, true, false, false));
+        Assert.Contains("\"ok\": true", res);
+        Assert.False(Directory.Exists(oldBackup));
+        Assert.True(Directory.Exists(newBackup));
+        Assert.False(File.Exists(oldZip));
+        Assert.True(File.Exists(newZip));
+        Assert.True(File.Exists(part));
+        Assert.Contains("\"backupsDeleted\": 1", res);
+        Assert.Contains("\"cacheDeleted\": 1", res);
+        Assert.Contains("\"backupDir\"", res);
+    }
+
+    [Fact]
+    public void StorageCleanup_EnforcesMaxPerTypeAndManualAggressiveCacheClear()
+    {
+        var backups = Path.Combine(_data, "backups");
+        for (var i = 0; i < 3; i++)
+        {
+            var dir = Path.Combine(backups, $"snapshot_2026120{i}_000000_000");
+            Directory.CreateDirectory(dir); File.WriteAllText(Path.Combine(dir, "a.txt"), "x");
+            Directory.SetLastWriteTimeUtc(dir, DateTime.UtcNow.AddDays(-i));
+        }
+        var downloads = Path.Combine(_data, "downloads");
+        Directory.CreateDirectory(downloads);
+        var zip = Path.Combine(downloads, "cached.zip"); File.WriteAllText(zip, "cache");
+        File.SetLastWriteTimeUtc(zip, DateTime.UtcNow.AddHours(-2));
+        _ws.SetCleanupSettings(false, 7, 30, 14, 1, 2048);
+        var backupOnly = JsonDefaults.ToJson(_ws.RunStorageCleanup(true, false));
+        Assert.Contains("\"backupsDeleted\": 2", backupOnly);
+        Assert.True(File.Exists(zip));
+        var cacheOnly = JsonDefaults.ToJson(_ws.RunStorageCleanup(false, true, true, false));
+        Assert.Contains("\"cacheDeleted\": 1", cacheOnly);
+        Assert.False(File.Exists(zip));
+    }
+
     private static byte[] MakePackZip(string[] modNames, string? order)
     {
         using var ms = new MemoryStream();

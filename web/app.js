@@ -148,6 +148,7 @@
     modUpdateUnmatched: [],
     modUpdateFailed: [],
     autoCheckStarted: false,
+    storageInfo: null,
     devMode: false,
     iconColor: 'theme',
     // myMods: [],      // 模组库功能暂时停用
@@ -876,7 +877,78 @@
     if (document.activeElement !== input) input.value = s.gameDir || '';
     renderDmfSettingsOnly();
     loadShaderStatus();
+    loadStorageInfo();
     $('simState').textContent = s.simulatedGameRunning ? '当前：模拟运行中' : '';
+  }
+  function intField(id, fallback) {
+    const n = Number($(id).value);
+    return Number.isFinite(n) ? Math.round(n) : fallback;
+  }
+  async function loadStorageInfo(showError = false) {
+    try { state.storageInfo = await rpc('storage_info'); renderStorageInfo(); }
+    catch (e) { if (showError) showErr(e); }
+  }
+  function renderStorageInfo() {
+    const info = state.storageInfo; if (!info) return;
+    const s = info.settings || {};
+    $('storageBackupDir').textContent = info.backupDir || '—';
+    $('cleanupStats').innerHTML = `<span>备份 <b>${info.backupCount || 0}</b> 个 · <b>${esc(fmtBytes(info.backupBytes || 0))}</b></span><span>下载缓存 <b>${esc(fmtBytes(info.downloadsBytes || 0))}</b></span><span>着色器缓存 <b>${esc(fmtBytes(info.shaderCacheBytes || 0))}</b></span><span>导出文件 <b>${esc(fmtBytes(info.exportsBytes || 0))}</b></span><span>上次清理 <b>${esc(info.lastCleanupAt ? fmtTime(info.lastCleanupAt) : '从未')}</b></span>`;
+    $('cleanupEnabled').checked = !!s.enabled;
+    $('cleanupIntervalDays').value = s.intervalDays || 7;
+    $('backupRetentionDays').value = s.backupRetentionDays || 30;
+    $('cacheRetentionDays').value = s.cacheRetentionDays || 14;
+    $('backupMaxPerType').value = s.backupMaxPerType || 10;
+    $('backupMaxTotalMb').value = s.backupMaxTotalMb || 2048;
+  }
+  async function saveCleanupSettings() {
+    const btn = $('btnSaveCleanup'); if (btn) btn.disabled = true;
+    try {
+      state.storageInfo = await rpc('storage_set_cleanup', {
+        enabled: $('cleanupEnabled').checked,
+        intervalDays: intField('cleanupIntervalDays', 7),
+        backupRetentionDays: intField('backupRetentionDays', 30),
+        cacheRetentionDays: intField('cacheRetentionDays', 14),
+        backupMaxPerType: intField('backupMaxPerType', 10),
+        backupMaxTotalMb: intField('backupMaxTotalMb', 2048),
+      });
+      renderStorageInfo();
+      toast('备份与缓存清理设置已保存', 'ok');
+    } catch (e) { showErr(e); }
+    finally { if (btn) btn.disabled = false; }
+  }
+  async function runStorageCleanup(kind) {
+    const isBackup = kind === 'backup';
+    const ok = await modal({
+      title: isBackup ? '立即清理备份' : '立即清理缓存',
+      text: isBackup
+        ? '将按当前设置删除超过保留天数、每类数量上限或总容量上限的旧备份。\n\n备份包括整合包/导入备份、手动快照、DMF 备份、清单备份、删除回收与替换旧版备份，都位于启动器数据目录的 backups 文件夹。\n\n当前游戏 Mods 与导出文件不会被删除。'
+        : '将清除下载缓存（Nexus 下载的压缩包）与着色器缓存 shader_cache.hans，下次使用/启动时会重新生成。\n\n不会删除游戏 Mods、备份或导出文件。',
+      okText: isBackup ? '清理备份' : '清理缓存',
+      danger: true,
+    });
+    if (!ok) return;
+    const status = $('cleanupRunStatus'); if (status) status.textContent = isBackup ? '正在清理旧备份…' : '正在清理缓存…';
+    try {
+      const r = await rpc('storage_cleanup', { backup: isBackup, cache: !isBackup, aggressiveCache: !isBackup });
+      state.storageInfo = r.storage || state.storageInfo; renderStorageInfo();
+      if (state.view === 'backups') loadBackups();
+      const n = isBackup ? (r.backupsDeleted || 0) : (r.cacheDeleted || 0);
+      const freed = isBackup ? (r.backupFreedBytes || 0) : (r.cacheFreedBytes || 0);
+      toast(n > 0 ? `清理完成：删除 ${n} 项，释放 ${fmtBytes(freed)}` : '没有需要清理的项目', 'ok');
+      if (status) status.textContent = n > 0 ? `上次清理删除 ${n} 项，释放 ${fmtBytes(freed)}` : '没有需要清理的项目';
+    } catch (e) { showErr(e); if (status) status.textContent = '清理失败'; }
+  }
+  async function storageAutoCleanupTick() {
+    try {
+      const r = await rpc('storage_auto_cleanup');
+      if (r && r.ran) {
+        state.storageInfo = r.storage || state.storageInfo;
+        if (state.view === 'settings') renderStorageInfo();
+        if (state.view === 'backups') loadBackups();
+        const n = (r.backupsDeleted || 0) + (r.cacheDeleted || 0);
+        if (n > 0) toast(`自动清理完成：删除 ${n} 项，释放 ${fmtBytes((r.backupFreedBytes || 0) + (r.cacheFreedBytes || 0))}`, 'ok');
+      }
+    } catch { /* 自动清理失败保持静默 */ }
   }
   async function loadShaderStatus() {
     try { state.shader = await rpc('shader_status'); renderShaderState(); } catch { /* 忽略 */ }
@@ -1626,6 +1698,10 @@
     $('btnSimOff').onclick = async () => { try { const r = await rpc('simulate_game', { running: false }); toast(r.ok ? '已停止模拟' : (r.error || '失败'), r.ok ? 'ok' : 'err'); await refreshStatusOnly(); } catch (e) { showErr(e); } };
     $('btnShaderBuild').onclick = buildShaderCache;
     $('btnOpenData').onclick = () => rpc('open_folder', { which: 'data' }).catch(showErr);
+    $('btnOpenLauncherData').onclick = () => rpc('open_folder', { which: 'data' }).catch(showErr);
+    $('btnSaveCleanup').onclick = saveCleanupSettings;
+    $('btnCleanupBackups').onclick = () => runStorageCleanup('backup');
+    $('btnCleanupCache').onclick = () => runStorageCleanup('cache');
     $('btnOpenBackups').onclick = () => rpc('open_folder', { which: 'backups' }).catch(showErr);
     $('btnOpenExports').onclick = () => rpc('open_folder', { which: 'exports' }).catch(showErr);
     $('btnOpenRepo').onclick = () => rpc('open_url', { url: 'https://github.com/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher' }).catch(showErr);
@@ -1680,6 +1756,8 @@
     }
     setInterval(refreshStatusOnly, 5000);
     nexusAutoTick(true);
+    storageAutoCleanupTick();
+    setInterval(storageAutoCleanupTick, 60 * 60 * 1000);
   }
 
   init();

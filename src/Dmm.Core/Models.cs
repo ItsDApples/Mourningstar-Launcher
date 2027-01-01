@@ -23,6 +23,11 @@ public sealed class AppConfig
     public string? GameDir { get; set; }
     public int BackupMaxPerType { get; set; } = 10;
     public int BackupMaxTotalMb { get; set; } = 2048;
+    public bool CleanupEnabled { get; set; } = false;
+    public int CleanupIntervalDays { get; set; } = 7;
+    public int BackupRetentionDays { get; set; } = 30;
+    public int CacheRetentionDays { get; set; } = 14;
+    public string LastCleanupAt { get; set; } = "";
 }
 
 public sealed class ModInfo

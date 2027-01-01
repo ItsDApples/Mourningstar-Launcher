@@ -28,6 +28,7 @@ public sealed partial class Workspace
         Config = ReadConfig();
         MigrateLegacyPersonalNotes();
         RemoveLegacyNexusKey();
+        MigrateLegacyBackupFolders();
     }
 
     private AppConfig ReadConfig()

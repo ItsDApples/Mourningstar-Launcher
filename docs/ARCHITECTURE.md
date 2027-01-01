@@ -32,6 +32,7 @@ Tauri 2 原生后端是 Rust；本仓库按需求把 **Tauri 2 用作桌面壳**
 
 - 所有写操作经 `WithWriteGuard` 检查游戏是否运行；运行中直接抛错，HTTP/RPC 层返回 `ok:false`。
 - 清单写入前自动生成 `backups/mod_load_order.<时间>.bak`，最多保留 20 份。
+- 所有备份统一位于 `<数据目录>/backups/`（旧 `dmf_backups/` 自动迁移合并）；`Workspace.Storage.cs` 提供备份/下载缓存/着色器缓存占用统计、手动清理与按天/数量/容量上限的定期清理。
 - 配置通过临时文件 + `File.Move(overwrite)` 原子替换；备注统一持久化到 `<数据目录>/mod_notes.json`。写清单前自动备份；旧版 `notes.json` 和旧清单行尾备注会在启动/设置游戏目录时迁移进备注库。
 - 删除 mod 不是硬删除：移动到 `backups/removed_<时间>/<名称>` 可找回。
 - 解压时任何条目解析后的绝对路径必须位于临时目录内，否则拒绝。
