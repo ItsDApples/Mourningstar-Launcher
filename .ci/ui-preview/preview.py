@@ -141,6 +141,7 @@ def main():
         page.wait_for_timeout(450)
         page.screenshot(path=str(out / "13-import-custom-1180x790.png"))
         results.append({"shot": "13-import-custom-1180x790.png", "state": page.evaluate("() => ({ dialog: !!document.querySelector('.import-modal'), groups: document.querySelectorAll('.import-group').length, options: document.querySelectorAll('.import-opt').length, active: Array.from(document.querySelectorAll('.import-opt.active')).map(b => b.dataset.group + ':' + b.dataset.value) })")})
+        page.keyboard.press("Escape"); page.wait_for_timeout(200)
         # Treasure box: vertical internal navigation with docs links and handy tools
         page.locator('.nav-btn[data-view="treasure"]').click(); page.wait_for_timeout(550)
         page.screenshot(path=str(out / "21-treasure-docs-1180x790.png"))
