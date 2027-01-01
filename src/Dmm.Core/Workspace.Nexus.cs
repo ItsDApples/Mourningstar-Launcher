@@ -206,7 +206,34 @@ public sealed partial class Workspace
 
     private HttpClient CreateNexusClient(TimeSpan? timeout = null)
     {
-        var client = NexusHandler != null ? new HttpClient(NexusHandler, disposeHandler: false) : new HttpClient();
+        HttpClient client;
+        if (NexusHandler != null)
+        {
+            client = new HttpClient(NexusHandler, disposeHandler: false);
+        }
+        else
+        {
+            // 默认直连，忽略系统里已失效的 HTTP 代理（常见于 127.0.0.1:7890 等本地代理未启动时）。
+            // 需要代理时可显式设置 DMM_NEXUS_PROXY=http://host:port，或 DMM_NEXUS_USE_SYSTEM_PROXY=1 使用系统代理。
+            var handler = new SocketsHttpHandler
+            {
+                UseProxy = false,
+                AutomaticDecompression = DecompressionMethods.All,
+                ConnectTimeout = TimeSpan.FromSeconds(15),
+                PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+            };
+            var explicitProxy = Environment.GetEnvironmentVariable("DMM_NEXUS_PROXY");
+            if (!string.IsNullOrWhiteSpace(explicitProxy) && Uri.TryCreate(explicitProxy.Trim(), UriKind.Absolute, out var proxyUri))
+            {
+                handler.UseProxy = true;
+                handler.Proxy = new WebProxy(proxyUri);
+            }
+            else if (Environment.GetEnvironmentVariable("DMM_NEXUS_USE_SYSTEM_PROXY") == "1")
+            {
+                handler.UseProxy = true;
+            }
+            client = new HttpClient(handler, disposeHandler: true);
+        }
         client.Timeout = timeout ?? TimeSpan.FromSeconds(35);
         client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", $"DarktideModManagerTauri/{Constants.Version}");
         return client;
