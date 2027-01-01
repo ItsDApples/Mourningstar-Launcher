@@ -1,131 +1,129 @@
-# 功能详细介绍
+# Detailed Features
 
-本文档是 [README](../README.md) 的完整功能说明。架构与数据流见 [ARCHITECTURE.md](ARCHITECTURE.md)，Nexus 细节见 [NEXUS.md](NEXUS.md)。
+This document is the complete feature reference for [README](../README.md). See [ARCHITECTURE.md](ARCHITECTURE.md) for architecture and data flow, and [NEXUS.md](NEXUS.md) for Nexus details.
 
-## 模组管理
+## Mod Management
 
-- 主界面三栏：**未启用 / 已启用 / 详情**。
-- 支持搜索（Mod 名、显示名、作者、备注）、双击启停、拖拽排序、跨栏启用。
-- 本地编辑先保存在内存，点「保存更改」才落盘；保存前显示脏状态，可「撤销」恢复到最后一次已保存顺序。
-- 模组行右键菜单提供启用 / 停用、打开该 Mod 自己的目录；模组库相关菜单项当前已注释停用。
-- 游戏运行中自动锁定写操作；防止与 Mod Loader / 游戏同时改写清单。
+- Three-pane main view: **Disabled / Enabled / Details**.
+- Search by Mod name, display name, author or note; double-click to toggle; drag to reorder; enable across panes.
+- Local edits are kept in memory until **Save Changes** is clicked. Dirty state is shown and **Undo** restores the last saved order.
+- Right-click menu: enable/disable and open the Mod's own folder. Library-related menu items are currently commented out.
 
-## 独立备注（`mod_notes.json`）
+## Dedicated Note Store (`mod_notes.json`)
 
-- 备注统一保存在启动器数据目录的 `mod_notes.json`，不再写入启用行行尾。
-- 加载清单中：
-  - **启用行只写 Mod 名**：`ModName`
-  - **停用行可带备注**：`--ModName    备注`
-  - 暗潮 Mod Loader 会解析启用行行尾内容，带中文备注会报错，因此写入器会强制清理启用行行尾内容。
-- 备注编辑、排序、启停都保留备注；再次启用时行尾备注被清掉但独立备注库仍保留，界面继续显示。
-- 启动 / 设置游戏目录时自动迁移旧版 `notes.json` 与旧清单行尾备注到 `mod_notes.json`，并重写旧启用行清除行尾备注。
-- 整合包导入会读取包内行尾注释与 `mod_notes.json`：替换清单时采用包内备注，合并/保留模式只补全本地没有的备注。
-- 导出整合包时启用行只输出 Mod 名，备注另存导出 ZIP 的 `mod_notes.json`。
-- 备份包含 `mod_notes.json`，恢复时同步恢复备注。
+- Notes are stored in `mod_notes.json` in the launcher data directory, never at the end of enabled load-order lines.
+- Load-order format:
+  - **Enabled line contains only the Mod name**: `ModName`
+  - **Disabled line may carry a note**: `--ModName    note`
+  - Darktide's Mod Loader parses trailing content on enabled lines and fails on Chinese remarks there, so the writer always strips enabled-line remarks.
+- Editing notes, sorting and toggling preserve notes. When a disabled Mod is enabled, its inline remark is removed but the note stays in `mod_notes.json` and remains visible in the UI.
+- On startup / game-directory setup, legacy `notes.json` and inline remarks from the load order are migrated into `mod_notes.json`, and old enabled lines are rewritten without remarks.
+- Mod pack import reads inline remarks and `mod_notes.json`: replace-list uses pack notes; merge/keep fills only missing local notes.
+- Mod pack export writes enabled lines without remarks and stores notes separately in `mod_notes.json` inside the ZIP.
+- Backups include `mod_notes.json` and restore notes together.
 
-## 加载清单与预设
+## Load Order & Profiles
 
-- 保留独立注释、`--` 停用行与含空格 Mod 名的**最长前缀匹配**解析。
-- 「位置槽」排序：目标启用顺序落入原有 Mod 行槽位，停用行原位加 `--`，不丢注释和独立说明。
-- 预设保存当前启用集合；应用前展示新增、移除、保留、重排与缺失差异预览；支持删除预设。
-- 每次清单写入前自动生成 `backups/mod_load_order.<时间>.bak`，最多保留 20 份（可被统一清理策略继续管理）。
+- Longest-prefix parsing for known Mod directory names, preserving standalone comments, `--` disabled lines and Mod names containing spaces.
+- Slot-based ordering: the target enabled order fills existing Mod-line slots, disabled lines stay in place with `--`, comments and standalone notes are preserved, and new names are inserted relative to neighboring existing targets.
+- Profiles save the current enabled set; applying shows a diff preview (added, removed, kept, reordered, missing) before applying; profiles can be deleted.
+- Every load-order write first creates `backups/mod_load_order.<timestamp>.bak`, retaining at most 20 copies (also subject to the unified cleanup policy).
 
-## 导入 / 导出（全自定义）
+## Import / Export (Full Control)
 
-支持 zip / tar / tgz 内置解压；7z / rar 需要系统安装 7-Zip 或 WinRAR。
+Built-in support for zip / tar / tgz; 7z / rar require a system-installed 7-Zip or WinRAR.
 
-导入弹窗把 **模组清单** 与 **模组文件夹** 拆成两个独立选项，各自支持 **替换 / 合并 / 保留原有**：
+The import dialog separates **Load Order** and **Mods Folder** into two independent choices, each with **Replace / Merge / Keep Existing**:
 
-| 部分 | 替换 | 合并 | 保留原有 |
+| Part | Replace | Merge | Keep Existing |
 | --- | --- | --- | --- |
-| 模组清单 | 用包内清单替换 | 重叠 Mod 保留本地启停/顺序/备注，只追加本地没有的新 Mod；本地已安装但停用的 Mod 不会被重新启用 | 原清单不改 |
-| 模组文件夹 | 备份后同步为包内 Mods | 覆盖同名文件，保留其余本地 Mod | 不写任何游戏文件 |
+| Load order | Replace with pack list | Overlapping Mods keep local enabled state, order and notes; only add new local Mods; locally installed but disabled Mods stay disabled | Leave list untouched |
+| Mods folder | Back up, then sync to pack Mods | Overwrite same-name files, keep other local Mods | Write nothing to the game |
 
-- 两项可任意组合（例如只换清单不动文件夹，或只换文件夹保留原清单）。
-- 文件夹替换前自动创建完整备份；替换自管 Mod 前同步最新库副本。
-- 启用条目缺少 Mod 目录时给出 warning 提示。
-- 导出支持：已启用 Mod、全部 Mod、仅清单（`mod_load_order.txt`）；导出包内附 `mod_notes.json`。
-- 删除 Mod 不是硬删除：移动到 `backups/removed_<时间>/<名称>` 可从备份找回。
+- The two choices can be combined freely (for example, replace the list but not the folder, or replace the folder but keep the list).
+- Folder replacement creates a full backup first; self-managed Mods are synced to the library before replacement.
+- Missing folders for enabled entries produce warnings.
+- Export modes: enabled Mods, all Mods, or list-only (`mod_load_order.txt`); the ZIP also contains `mod_notes.json`.
+- Deleted Mods are not erased: they are moved to `backups/removed_<timestamp>/<name>` for recovery.
 
-## 备份与缓存清理
+## Backup & Cache Cleanup
 
-- 所有备份统一放在启动器自己的数据目录 `backups/`：
-  - 整合包 / 导入前完整备份（`pack_backup_*`）
-  - 手动快照（`snapshot_*`）
-  - DMF 备份（`dmf_backup_*`）
-  - 清单自动备份（`mod_load_order.*.bak`）
-  - 删除回收（`removed_*`）
-  - 替换旧版 Mod 备份（`replaced_mods_*`）
-- 旧 `dmf_backups/` 启动时自动迁移合并到 `backups/`。
-- 设置 →「备份与缓存」：
-  - 展示备份数量 / 占用、Nexus 下载缓存、着色器缓存、导出文件占用与上次清理时间；
-  - 可开启**定期自动清理**（启动时检查 + 运行期间每小时检查是否到期）；
-  - 设置清理间隔、备份保留天数、缓存保留天数、每类备份数量上限、备份总容量上限（MB）；
-  - 手动「立即清理备份」「立即清理缓存」「打开启动器文件夹」；
-  - 备份至少保留最新一份；缓存清理跳过 `.part` 与 10 分钟内活跃文件；
-  - 不删除游戏 Mods、配置或导出文件。
+- All backups live under the launcher data directory's `backups/`:
+  - Full pack / pre-import backups (`pack_backup_*`)
+  - Manual snapshots (`snapshot_*`)
+  - DMF backups (`dmf_backup_*`)
+  - Automatic load-order backups (`mod_load_order.*.bak`)
+  - Deletion recovery (`removed_*`)
+  - Replaced old Mod versions (`replaced_mods_*`)
+- Legacy `dmf_backups/` contents are migrated and merged into `backups/` on startup.
+- **Settings → Backup & Cache** shows backup count and usage, Nexus downloads cache, shader cache, exports usage and last cleanup time.
+- Supports **scheduled cleanup** (checked at startup and hourly while running) with:
+  - cleanup interval, backup retention days, cache retention days, max backups per type, total backup size limit (MB);
+  - manual actions: **Clean Backups**, **Clean Cache**, **Open Launcher Folder**.
+- Backup cleanup keeps at least the newest backup and enforces age / count / size limits. Cache cleanup skips `.part` files and files active within the last 10 minutes.
+- Game Mods, configuration and exports are never deleted.
 
-## DMF、启动与着色器缓存
+## DMF, Launch & Shader Cache
 
-- DMF 状态检测、安装 / 启用、覆盖安装、停用并还原数据库；DMF 安装、覆盖与停用都会保护原始文件。
-- 启动 / 强制结束 `Darktide.exe`；启动后检测退出码，异常退出提示疑似崩溃。
-- 启动前自动构建 / 校验着色器缓存，失败不阻止游戏启动。
-- 游戏目录可从 Steam / Xbox 候选路径自动识别，或在设置中选择包含 `bundle` / `Mods` 的目录。
+- DMF detection, install / enable, overwrite-install, disable and restore the original database; install, overwrite and disable protect original files first.
+- Launch / force-stop `Darktide.exe`; check the exit code and report a suspected crash on abnormal exit.
+- Automatically build / validate the shader cache before launch; failure does not block the game from launching.
+- Game directory can be auto-detected from Steam / Xbox candidates, or selected as the folder containing `bundle` / `Mods`.
 
-## 日志与诊断
+## Logs & Diagnostics
 
-- 读取暗潮控制台日志，支持 info / warn / error 级别过滤与关键词搜索。
-- 汇总 MOD 错误排行、crashify / 原生崩溃块、引擎吞掉错误等诊断信息。
-- 「导出诊断包」生成 `Mourningstar_diagnostics_<时间>.zip`，包含状态、清单、最新日志与分析结果。
-- 导出完成后的提示里可直接点击「打开所在文件夹」，在资源管理器中定位诊断包。
+- Reads the Darktide console log with info / warn / error filtering and keyword search.
+- Summarizes Mod error rankings, crashify / native crash blocks and swallowed engine errors.
+- **Export Diagnostics** creates `Mourningstar_diagnostics_<timestamp>.zip` containing status, load order, latest log and analysis results.
+- The export result has a clickable **Open Containing Folder** link that reveals the ZIP in Explorer.
 
-## 依赖检查与开发者模式
+## Dependency Checks & Developer Mode
 
-- 解析 `required` / `self_after` / `self_before`，报告缺依赖、依赖未启用、顺序不满足与循环依赖。
-- 每次启动自动执行一次依赖检查；结果在模组页顶部与详情中显示。
-- 设置 →「通用」开启「开发者模式」后，顶部出现隐藏的「开发者」页（位于「关于」之后）：
-  - 依赖检查（手动立即检查）
-  - 重建清单（按磁盘现状重建 `mod_load_order.txt`，写前备份）
-  - 测试与模拟（模拟游戏运行 / 停止模拟，用于验证运行锁行为）
-- 开发者模式状态保存在本机。
+- Parses `required` / `self_after` / `self_before`, reporting missing, inactive, order and cyclic dependencies.
+- Runs one automatic dependency check at every launch; results appear at the top of the Mods page and in details.
+- Enable **Developer Mode** under **Settings → General** to reveal a hidden **Developer** tab after **About**:
+  - Dependency check
+  - Rebuild load order (from disk, with backup)
+  - Test & simulate (simulate a running game / stop simulation for write-lock testing)
+- Developer Mode state is stored locally.
 
-## Nexus Mods 集成
+## Nexus Mods Integration
 
-- Nexus 页输入并验证个人 **API Key**，经 Windows DPAPI 加密保存到 `nexus_api_key.dat`；支持 `NEXUS_API_KEY` 环境变量。
-- 搜索、排序、分页、详情、文件列表使用公开 GraphQL；不要求 API Key。
-- 下载使用 Nexus 官方 REST `download_link.json`：
-  - **Premium 账号**：API Key 直接换取 CDN 直链并下载、解压、安装；
-  - **免费账号**：官方 REST 返回 403 时弹窗提示，打开默认浏览器 Mod 文件页（`?tab=files&file_id=...&nmm=1`），用户点击 **Mod Manager Download**；
-  - 应用启动时注册当前用户级 `nxm://` 协议处理器，单实例插件将 `nxm://...?...key=&expires=` 转交已运行应用；前端轮询领取后带 `key` / `expires` 重试官方 REST，自动继续下载与安装。
-  - 授权到期、API Key 失效、免费账号提示都有对应弹窗。
-- 「检查更新」在模组管理器页，覆盖所有已安装 Mod（已跟踪用 ModId，未跟踪按规范化名称搜索匹配）。
-- 自动检查只在每次启动器启动时执行一次；默认 8 路并发，可用 `DMM_NEXUS_CHECK_CONCURRENCY` 调 1–16，并复用 HTTP 连接池。
-- 检查在 Host 后台任务运行，前端轮询 `jobId`，不阻塞管理器库、日志、设置等页面。
-- 发现更新时模组页显示小框与行内标记；点击弹窗展示当前 → 最新版本、作者、更新时间、摘要，默认全选后逐个覆盖更新、写前备份。
-- 自动更新设置弹窗可设置启动自动检查 / 自动下载安装（默认关闭自动安装；自动安装需要已配置 API Key，免费账号仍可能需要浏览器点击 Mod Manager Download）。
-- 详见 [NEXUS.md](NEXUS.md)。
+- Enter and validate a personal **API Key** on the Nexus page; it is stored encrypted with Windows DPAPI in `nexus_api_key.dat`; `NEXUS_API_KEY` environment variable is also supported.
+- Search, sorting, paging, details and file lists use public GraphQL without requiring an API Key.
+- Downloads use the official Nexus REST endpoint `download_link.json`:
+  - **Premium accounts**: API Key returns a CDN link directly, then download/extract/install.
+  - **Free accounts**: when official REST returns 403, a dialog opens the default browser Mod file page (`?tab=files&file_id=...&nmm=1`); the user clicks **Mod Manager Download**;
+  - The app registers a per-user `nxm://` protocol handler at startup; a single-instance plugin forwards `nxm://...?...key=&expires=` to the running instance; the frontend polls, then retries official REST with `key` / `expires` to continue automatically.
+  - Expired authorization, invalid API Key and free-account prompts each show a dialog.
+- **Check Updates** is on the Mods page and covers every installed Mod (tracked Mods by ModId, untracked Mods by normalized-name search).
+- Automatic checks run only once per launcher start; default concurrency is 8 (adjustable with `DMM_NEXUS_CHECK_CONCURRENCY`, 1–16) with pooled HTTP connections.
+- Checks run as a Host background job with frontend `jobId` polling, so the UI and other pages stay responsive.
+- Available updates show a compact box at the top of the Mods page and an inline badge on matching rows; clicking opens a dialog with current → latest version, author, updated time and summary; all updates are selected by default and each is downloaded, backed up and replaced on confirmation.
+- The Auto Update Settings dialog configures automatic checking and automatic download/install (off by default; auto-install needs an API Key and free accounts may still require clicking Mod Manager Download).
+- See [NEXUS.md](NEXUS.md).
 
-## 外观、主题与设置
+## Appearance, Themes & Settings
 
-- 浅色流体玻璃界面 / 六套主题色：深渊绿、欢愉紫、疫病青、愤怒橙、神秘蓝、帝皇金。
-- 新方舟星翼徽记；应用内 Logo 支持跟随主题或自定义颜色；软件 / 窗口 / 任务栏 / 安装包图标固定蓝色。
-- 设置页顶部标签导航：**通用 / 外观主题 / 备份与缓存 / 关于 / 开发者（隐藏，仅开发者模式开启时显示）**。
-  - 通用：开发者模式开关、游戏目录、DMF 组件
-  - 外观主题：主题色、Logo 颜色
-  - 备份与缓存：着色器缓存校验 / 重建、占用统计、定期清理设置、手动清理
-  - 关于：项目、数据目录、版本、技术栈、数据 / 备份 / 导出目录入口、仓库主页、许可证说明
-- **加载进度提示**：导出 / 导入整合包、导出诊断包、Nexus 下载与等待 NXM 授权、检查 / 批量更新 Mod、恢复 / 创建备份、DMF 安装 / 启停、着色器缓存、清理备份缓存等耗时操作，顶部显示全局动态进度条与当前状态文字；完成结果仍在右下角提示。
+- Light luminous-glass interface with six accent themes: Abyss, Pleasure, Plague, Rage, Mystic and Emperor.
+- New ark / star-wing emblem; in-app Logo color follows the theme or uses a custom color; software / window / taskbar / installer icons are fixed blue.
+- Settings top tabs: **General / Appearance / Backup & Cache / About / Developer (hidden until Developer Mode is enabled)**.
+  - General: Developer Mode switch and Game Directory
+  - Appearance: themes and Logo color
+  - Backup & Cache: Shader Cache validation/rebuild, usage statistics, scheduled cleanup settings, manual cleanup
+  - About: project, data directory, version, tech stack, data/backup/export folder buttons, repository link and license summary
+- Long-running actions (import/export, diagnostics export, Nexus downloads and NXM waiting, update checks and batch updates, backup create/restore, DMF install/toggle, shader cache, storage cleanup, save order / apply profile) show a global animated top progress bar with the current activity label; completion results still appear as bottom-right notifications.
 
-## 数据与目录
+## Data & Directories
 
-| 路径（`%APPDATA%\com.itsdapples.mourningstar\`） | 内容 |
+| Path under `%APPDATA%\com.itsdapples.mourningstar\` | Contents |
 | --- | --- |
-| `config.json` | 游戏目录与清理设置 |
-| `mod_notes.json` | 独立 Mod 备注库 |
-| `nexus_api_key.dat` | DPAPI 加密的 Nexus API Key |
-| `backups/` | 所有备份 / 快照 / 删除回收 / 替换旧版备份 |
-| `downloads/` | Nexus 下载缓存（可清理） |
-| `exports/` | 导出整合包、诊断包（用户文件，不自动清理） |
-| `profiles/` | 预设 JSON |
+| `config.json` | Game directory and cleanup settings |
+| `mod_notes.json` | Dedicated Mod note store |
+| `nexus_api_key.dat` | DPAPI-encrypted Nexus API Key |
+| `backups/` | All backups, snapshots, deletion recovery and replaced-Mod backups |
+| `downloads/` | Nexus download cache (safe to clean) |
+| `exports/` | Exported packs and diagnostic packages (user files; not auto-cleaned) |
+| `profiles/` | Profile JSON files |
 
-旧版应用标识的数据目录在首次以 `com.itsdapples.mourningstar` 启动时会自动复制迁移。
+Data from the previous application identifier is copied automatically on first launch under `com.itsdapples.mourningstar`.

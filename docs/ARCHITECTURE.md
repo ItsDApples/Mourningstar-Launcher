@@ -1,75 +1,76 @@
-# 架构说明
+# Architecture
 
-## 为什么是 Tauri 2 + C#
+## Why Tauri 2 + C#
 
-Tauri 2 原生后端是 Rust；本仓库按需求把 **Tauri 2 用作桌面壳**（窗口、WebView2、生命周期、sidecar 管理），把 **所有业务逻辑放在 C# sidecar**。Rust 只保留一个命令 `dmm_call`，不承载业务规则，因此核心可以独立用 `dotnet test` 测试，也方便未来替换壳层。
+Tauri 2's native backend is Rust. This repository uses **Tauri 2 as the desktop shell** (window, WebView2, lifecycle, sidecar management) and places **all business logic in a C# sidecar**. Rust keeps only one bridge command, `dmm_call`, with no business rules, so the core can be tested independently with `dotnet test` and the shell can be replaced later.
 
-## 进程与协议
+## Process & Protocol
 
-1. Tauri 在启动时由 `src-tauri/src/host.rs` 通过 `tauri-plugin-shell` 的 sidecar 能力启动 `mourningstar-host.exe`。
-2. 通过参数传入 `--data-dir`（应用数据目录）与 `--resource-dir <resource_dir>`；C# 从中定位配置/备份目录与 `dmf_payload`。首次以新应用标识启动时，旧数据目录会自动复制迁移到新目录。
-3. 前端调用 `window.__TAURI__.core.invoke("dmm_call", { method, params })`；Rust 放入 blocking 线程池，将请求写成一行 JSON 到 sidecar 的 stdin。
-4. sidecar stdout 每行一个 `{id, ok, result|error}` 响应；Rust 串行锁保护，避免并发写乱序。stderr 仅记日志。
-5. 应用退出时 Rust 侧 `Host::Drop` 杀掉 sidecar。
+1. At startup, Tauri (`src-tauri/src/host.rs`) launches `mourningstar-host.exe` via `tauri-plugin-shell`'s sidecar capability.
+2. Arguments pass `--data-dir` (application data directory) and `--resource-dir <resource_dir>`; C# resolves configuration, backups and `dmf_payload` from them. On first launch with the new application identifier, the legacy data directory is copied to the new one.
+3. The frontend invokes `window.__TAURI__.core.invoke("dmm_call", { method, params })`; Rust dispatches to a blocking thread pool and writes one JSON line to sidecar stdin.
+4. Sidecar stdout emits one `{id, ok, result|error}` object per line; Rust serializes writes with a lock. stderr is log-only.
+5. On app exit, Rust's `Host::Drop` terminates the sidecar.
 
-## C# 核心分层
+## C# Core Layers
 
-`Workspace` 是 partial class，按领域拆分：
+`Workspace` is a partial class split by domain:
 
-- `Workspace.cs`：路径、配置（`config.json` 原子写）、游戏目录探测（Steam `libraryfolders.vdf` + XboxGames）。
-- `Workspace.Mods.cs`：清单解析/渲染/规范化、无损启停/排序、mod 扫描、元数据、预设。
-- `Workspace.Backups.cs`：快照、清单 `.bak`、恢复、删除。
-- `Workspace.Dmf.cs`：DMF 状态、payload 版本、安装/覆盖、备份被替换文件、dtkit-patch 调用。
-- `Workspace.Game.cs`：启动/终止/模拟运行、运行锁、日志读取。
-- `Workspace.Import.cs`：安全解压（防 Zip Slip）、单 mod / 整合包导入、导出、可恢复删除。导入把 `listMode`（清单：replace / merge / keep）与 `folderMode`（模组文件夹：replace / merge / keep）作为独立轴处理；仅两项都 keep 时直接无操作返回，其余写入前备份；清单 `Merge` 中重叠 Mod 及本地已安装但未启用的 Mod 都保留本地状态，包内只追加本地既未安装、也不在清单中的新 Mod。
-- `Workspace.Dependencies.cs`：依赖/顺序规则与循环依赖图检测、预设差异预览。
-- `Workspace.Diagnostics.cs`：crashify / 原生崩溃块解析、MOD 错误排行、诊断 ZIP 导出。
-- `Workspace.Shader.cs`：着色器缓存状态检测与启动前校验/重建（失败不阻止启动）。
-- `Workspace.Nexus.cs`：Nexus Mods API Key（DPAPI）、GraphQL v2 搜索/详情、v1 直链下载、安装跟踪、版本比较与自动更新；HTTP handler 可注入以便离线测试。
-- `Workspace.MyMods.cs`：自管 mod 库（`my_mods/` + `my_mods.json`）：收入/更新库副本、部署回游戏（先备份、识别源码 Junction）、移出库、换整合包前自动同步。
+- `Workspace.cs`: paths, configuration (`config.json` atomic writes), game-directory detection (Steam `libraryfolders.vdf` + XboxGames).
+- `Workspace.Mods.cs`: load-order parsing/rendering/normalization, lossless toggling/ordering, Mod scanning, metadata and profiles.
+- `Workspace.Backups.cs`: snapshots, load-order `.bak`, restore and deletion.
+- `Workspace.Dmf.cs`: DMF status, payload version, install/overwrite, backup of replaced files and `dtkit-patch`.
+- `Workspace.Game.cs`: launch/terminate/simulated running state, write lock and log reading.
+- `Workspace.Import.cs`: safe extraction (Zip Slip protection), single Mod / pack import, export and recoverable deletion. Import treats `listMode` (load list: replace / merge / keep) and `folderMode` (Mods folder: replace / merge / keep) as independent axes. When both are keep, it returns without changes; other writes back up first. In list `merge`, overlapping Mods and locally installed but disabled Mods keep local state; only Mods that are neither installed nor listed locally are appended from the pack.
+- `Workspace.Dependencies.cs`: dependency/order rules, cycle detection and profile diff previews.
+- `Workspace.Diagnostics.cs`: crashify / native crash parsing, Mod error ranking and diagnostic ZIP export.
+- `Workspace.Shader.cs`: shader cache status and pre-launch validation/rebuild (failure does not block launch).
+- `Workspace.Nexus.cs`: Nexus API Key (DPAPI), GraphQL v2 search/details, REST v1 download links/NXM flow, install tracking, version comparison and automatic updates; the HTTP handler is injectable for offline tests.
+- `Workspace.Storage.cs`: centralized backup/cache usage statistics, manual cleanup and scheduled cleanup by age/count/size limits.
+- `Workspace.MyMods.cs`: self-managed Mod library (`my_mods/` + `my_mods.json`): add/update library copies, deploy to game (backup first, detect source junctions), remove and sync before pack replacement. Its frontend UI is currently disabled.
 
-### 数据写入安全
+## Data Write Safety
 
-- 所有写操作经 `WithWriteGuard` 检查游戏是否运行；运行中直接抛错，HTTP/RPC 层返回 `ok:false`。
-- 清单写入前自动生成 `backups/mod_load_order.<时间>.bak`，最多保留 20 份。
-- 所有备份统一位于 `<数据目录>/backups/`（旧 `dmf_backups/` 自动迁移合并）；`Workspace.Storage.cs` 提供备份/下载缓存/着色器缓存占用统计、手动清理与按天/数量/容量上限的定期清理。
-- 配置通过临时文件 + `File.Move(overwrite)` 原子替换；备注统一持久化到 `<数据目录>/mod_notes.json`。写清单前自动备份；旧版 `notes.json` 和旧清单行尾备注会在启动/设置游戏目录时迁移进备注库。
-- 删除 mod 不是硬删除：移动到 `backups/removed_<时间>/<名称>` 可找回。
-- 解压时任何条目解析后的绝对路径必须位于临时目录内，否则拒绝。
+- All writes go through `WithWriteGuard`, which checks whether the game is running; while running, the request fails and the RPC layer returns `ok:false`.
+- Before load-order writes, a `backups/mod_load_order.<timestamp>.bak` is created; the newest 20 copies are retained by the writer, with unified cleanup rules also applying.
+- All backups are centralized under `<DataDir>/backups/` (legacy `dmf_backups/` is migrated automatically); `Workspace.Storage.cs` provides usage statistics, manual cleanup and scheduled cleanup by days/count/capacity.
+- Configuration is atomically replaced via temp file + `File.Move(overwrite)`. Notes are persisted in `<DataDir>/mod_notes.json`. Old `notes.json` and inline load-order remarks migrate into the note store at startup / game-directory setup.
+- Deleting a Mod moves it to `backups/removed_<timestamp>/<name>` for recovery.
+- Every extracted entry must resolve inside the extraction temp directory; otherwise it is rejected.
 
-## 清单格式
+## Load-Order Format
 
-与 Darktide Mod Framework 约定一致：
+Matches the Darktide Mod Framework convention:
 
 ```text
-ModName                    启用（只能有 Mod 名，不能附带备注/中文）
---ModName                  停用（原位保留）
---ModName    备注           停用 + 备注（仅停用行允许）
--- 独立说明                 普通注释
+ModName                    Enabled (Mod name only; no remarks/Chinese)
+--ModName                  Disabled (kept in place)
+--ModName    note          Disabled + note (only disabled lines may carry notes)
+-- standalone comment       Comment
 ```
 
-解析器使用当前/包内已知目录名做**最长前缀匹配**（后接空白或行尾），因此 `A La Mode` 不会被拆成 `A` + 注释；旧清单/导入包里的启用行备注会被提取到 `mod_notes.json`，写入时启用行只输出 Mod 名。`set_order` 使用「位置槽」算法：目标启用顺序依次落入原有 mod 行槽位，停用行原位加 `--`，不丢注释和独立说明，新名称插入到下一个已有目标之前或上一个已有目标之后。
+The parser uses **longest-prefix matching** against known local/pack directory names (followed by whitespace or end of line), so `A La Mode` is not split into `A` + note. Enabled-line remarks from old lists or imported packs are extracted into `mod_notes.json`; writes emit only the Mod name for enabled lines. `set_order` uses a slot algorithm: the target enabled order fills existing Mod slots, disabled lines stay in place with `--`, and new names are inserted relative to neighboring existing targets.
 
-## 前端
+## Frontend
 
-`web/` 为无构建原生 SPA：
+`web/` is a build-free vanilla SPA:
 
-- 状态保存在内存；启停与拖拽先在本地修改 `enabledOrder`，点「保存更改」才调用 `set_order` 落盘；与 `savedOrder` 比较得出脏状态。
-- 拖拽使用 HTML5 Drag & Drop；支持跨栏与同栏插到行前/行后。
-- 所有用户内容经 `esc()` 转义后写入 DOM，避免模组名/注释注入 HTML。
-- 视觉为浅色流光玻璃界面，六套主题色可切换；Logo 使用新方舟星翼徽记。
+- State lives in memory; enable/disable and drag changes edit `enabledOrder` locally until **Save Changes** calls `set_order`; dirty state is derived by comparing with `savedOrder`.
+- Drag and drop uses HTML5 Drag & Drop; supports cross-pane and before/after insertion.
+- All user content is escaped with `esc()` before DOM insertion to prevent Mod-name/note HTML injection.
+- Visual style: light luminous glass, six themes, new ark/star-wing emblem.
 
-## 已知取舍
+## Known Tradeoffs
 
-- 7z/rar 依赖系统外部工具；zip/tar/tgz 由 .NET 内置支持。
-- 整合包导入目前保留包内清单中的 mod 行与存在项，不处理所有边缘兼容规则。
-- 未运行真实游戏实机的端到端验证；DMF 安装与启动链路应在真机环境再次验收。
-- 依赖检查以 `info.json.dependencies` 的 required/self_after/self_before 为准；`.mod` 中 `packages` 仅作为参考依赖展示，不参与缺依赖判定。
+- 7z/rar depend on external system tools; zip/tar/tgz are built into .NET.
+- Pack import retains pack load-order entries and present items; not every legacy edge case is handled.
+- End-to-end verification does not run the real game here; DMF install and launch paths should be validated on a real installation.
+- Dependency checks rely on `info.json.dependencies` fields `required` / `self_after` / `self_before`; `.mod` `packages` are displayed as reference dependencies only.
 
-## 发布体积与单文件后端
+## Release Size & Single-File Backend
 
-- C# 业务后端打包为单文件 `mourningstar-host.exe`：纯 `net8.0`、`PublishTrimmed=true`、`TrimMode=partial`、启用内置压缩，只保留中文/英文卫星资源；约 11 MB。
-- 文件夹选择对话框由 Tauri Rust 侧的 `rfd::FileDialog` 提供，不把 WinForms 带入后端。
-- CI 对裁剪后的 sidecar 执行 JSON-RPC 冒烟测试（ping / status / nexus_state / get_mods）。
-- NSIS 使用 LZMA 压缩；CI/Release 只分发单个安装包（约 7 MB）+ 文档 + `SHA256SUMS.txt`，不再重复压缩成外层大 ZIP。
-- 后端为单文件，便于后续只替换该文件做应用自身更新；目前 Nexus 自动更新按完整 Mod 包替换，尚未接入二进制差分更新器。
+- The C# backend publishes as single-file `mourningstar-host.exe`: plain `net8.0`, `PublishTrimmed=true`, `TrimMode=partial`, built-in compression and only English/Chinese satellite resources; about 11 MB.
+- Folder selection dialog lives in Tauri Rust (`rfd::FileDialog`); WinForms is not included in the backend.
+- CI smoke-tests the trimmed sidecar via JSON-RPC (`ping` / `status` / `nexus_state` / `get_mods`).
+- NSIS uses LZMA compression. CI/Release ships a single installer (about 7 MB) plus docs and `SHA256SUMS.txt`, not a nested outer ZIP.
+- Single-file backend supports future app self-updates by replacing just that file; Nexus Mod updates currently replace full Mod packages (no binary diff updater yet).

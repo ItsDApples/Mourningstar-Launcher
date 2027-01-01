@@ -1,40 +1,35 @@
-# 许可协议 / License
+# License
 
-本项目（哀星启动器 · Mourningstar-Warhammer40k-Darktide-Launcher）采用 **PolyForm Noncommercial License 1.0.0** 授权。
+This project (Mourningstar-Warhammer40k-Darktide-Launcher) is licensed under the **PolyForm Noncommercial License 1.0.0**.
 
 Required Notice: Copyright © 2026 DMM 作者 (Darktide Mod Manager)
 
 ---
 
-## 中文要点（便于理解，不具法律效力；以文末英文原文为准）
+## Summary (for convenience only; the English license text below is binding)
 
-**可以做什么**
+**Permitted**
 
-- 个人使用：研究、实验、测试、学习、私人娱乐、业余项目；
-- 非盈利组织使用：慈善机构、教育机构、公共研究机构、公共安全或卫生机构、
-  环保组织、政府机构；
-- 修改软件、基于软件创作新作品，并把这些修改版分发出去。
+- Personal use: research, experiments, testing, learning, private entertainment and hobby projects;
+- Nonprofit organizations: charities, educational institutions, public research organizations, public safety or health organizations, environmental organizations and government institutions;
+- Modifying the software, creating new works based on it, and distributing those modified versions.
 
-**不可以做什么**
+**Not permitted**
 
-- 任何**商业用途**。出售、出租、收费分发、内置进付费产品或付费服务、
-  以本软件承接付费代装/代配/技术支持、以及任何预期带来商业利益的使用，
-  都需要先取得作者的**书面商业授权**。
+- Any **commercial use**. Selling, renting, paid distribution, bundling into paid products or paid services, using this software for paid installation/configuration/support, or any use expected to generate commercial benefit requires prior **written commercial permission** from the author.
 
-**分发时的义务**
+**Distribution obligations**
 
-- 必须让收到副本的人同样拿到本协议（或本页链接）；
-- 必须一并提供上面那行 `Required Notice:` 版权声明。
+- Recipients must receive the same license (or a link to it);
+- Include the `Required Notice:` copyright line above.
 
-**第三方组件**
+**Third-party components**
 
-本软件打包的 Darktide Mod Framework、dtkit-patch、dt-mod-autopatch、SortableJS
-仍按各自上游许可证分发（见 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)），
-**不受本协议非商业条款的约束**——你可以单独依据其上游许可使用它们。
+Bundled Darktide Mod Framework, dtkit-patch, dt-mod-autopatch and SortableJS remain under their respective upstream licenses (see [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)) and **are not restricted by this project's noncommercial terms** — you may use them separately under their upstream licenses.
 
-**商业授权**
+**Commercial permission**
 
-如需商业使用，请先联系作者取得书面许可。
+For commercial use, contact the author to obtain written permission first.
 
 ---
 

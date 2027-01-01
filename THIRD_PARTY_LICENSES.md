@@ -1,28 +1,28 @@
-# 第三方组件许可说明（THIRD_PARTY_LICENSES）
+# Third-Party Component Licenses (THIRD_PARTY_LICENSES)
 
-本软件（哀星启动器 · Mourningstar）主程序采用 [PolyForm Noncommercial License 1.0.0](LICENSE) 发布
-（非商业用途可自由使用、修改、分发，**禁止商业用途**，商用需另行取得书面授权）。
+The main application (Mourningstar Launcher) is released under the [PolyForm Noncommercial License 1.0.0](LICENSE)
+(noncommercial use, modification and distribution are permitted; **commercial use is prohibited** and requires separate written permission).
 
-以下内置组件来自第三方开源项目，随本软件按各自许可证条款分发。
-**这些组件不受本项目「禁止商用」条款的约束**——你可以单独依据其上游许可使用它们。
+The following bundled components come from third-party open-source projects and are distributed under their own license terms.
+**These components are not restricted by this project's noncommercial terms** — you may use them separately under their upstream licenses.
 
-| 组件 | 打包位置 | 上游项目 | 许可证 |
+| Component | Location | Upstream Project | License |
 | --- | --- | --- | --- |
-| Darktide Mod Framework（加载器 + mods/base + mods/dmf） | `dmf_payload/mods/` | [Darktide-Mod-Framework/Darktide-Mod-Framework](https://github.com/Darktide-Mod-Framework/Darktide-Mod-Framework) | MIT |
-| dtkit-patch（补丁工具） | `dmf_payload/tools/dtkit-patch.exe` | [ManShanko/dtkit-patch](https://github.com/ManShanko/dtkit-patch) | MIT OR Apache-2.0（本项目按 MIT 条款再分发） |
-| SortableJS（前端拖拽排序） | `static/vendor/sortablejs/Sortable.min.js` | [SortableJS/Sortable](https://github.com/SortableJS/Sortable) | MIT |
-| dt-mod-autopatch（自动装载插件） | `dmf_payload/binaries/plugins/_dt_mod_autopatch.dll` | [ManShanko/dt-mod-autopatch](https://github.com/ManShanko/dt-mod-autopatch) | MIT |
+| Darktide Mod Framework (loader + mods/base + mods/dmf) | `dmf_payload/mods/` | [Darktide-Mod-Framework/Darktide-Mod-Framework](https://github.com/Darktide-Mod-Framework/Darktide-Mod-Framework) | MIT |
+| dtkit-patch (patching tool) | `dmf_payload/tools/dtkit-patch.exe` | [ManShanko/dtkit-patch](https://github.com/ManShanko/dtkit-patch) | MIT OR Apache-2.0 (redistributed here under MIT) |
+| SortableJS (frontend drag sorting) | `static/vendor/sortablejs/Sortable.min.js` | [SortableJS/Sortable](https://github.com/SortableJS/Sortable) | MIT |
+| dt-mod-autopatch (autoload plugin) | `dmf_payload/binaries/plugins/_dt_mod_autopatch.dll` | [ManShanko/dt-mod-autopatch](https://github.com/ManShanko/dt-mod-autopatch) | MIT |
 
-> 注：致谢中提到的 [xsSplater/Darktide_laucher_bypass](https://github.com/xsSplater/Darktide_laucher_bypass)（GPL-3.0）仅作参考致谢，**未随本软件分发**，故本软件不承担 GPL 分发义务。
+> Note: [xsSplater/Darktide_laucher_bypass](https://github.com/xsSplater/Darktide_laucher_bypass) (GPL-3.0) is mentioned for reference/acknowledgement only and **is not distributed with this software**, so this software does not assume GPL distribution obligations.
 
-## 组件版权声明
+## Component Copyright Notices
 
-- Darktide Mod Framework：Copyright (c) 2018 Vermintide Mod Framework
-- dtkit-patch：Copyright (c) 2022 manshanko（亦可在 Apache-2.0 条款下使用，见上游仓库 LICENSE-APACHE）
-- dt-mod-autopatch：Copyright (c) 2025 manshanko
-- SortableJS：Copyright (c) 2013-2020 All contributors to Sortable
+- Darktide Mod Framework: Copyright (c) 2018 Vermintide Mod Framework
+- dtkit-patch: Copyright (c) 2022 manshanko (also available under Apache-2.0; see upstream LICENSE-APACHE)
+- dt-mod-autopatch: Copyright (c) 2025 manshanko
+- SortableJS: Copyright (c) 2013-2020 All contributors to Sortable
 
-## MIT License（适用于上述所有 MIT 组件）
+## MIT License (applies to all MIT components above)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

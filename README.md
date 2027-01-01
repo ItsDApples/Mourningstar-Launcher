@@ -1,3 +1,5 @@
+[English](README_EN.md) | **简体中文**
+
 # 哀星启动器 · Mourningstar
 
 **Mourningstar-Warhammer40k-Darktide-Launcher** — 《Warhammer 40,000: Darktide》的启动器与 Mod 管理器。
