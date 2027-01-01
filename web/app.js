@@ -111,6 +111,7 @@
     logs: ['日志', '读取最新控制台日志并标记错误 / 警告'],
     nexus: ['Nexus 发现', '搜索、下载并自动更新 Nexus Mods 上的暗潮模组'],
     settings: ['设置', '通用、外观主题、备份与缓存清理、关于'],
+    treasure: ['百宝箱', '常用文档及网址、妙妙工具'],
   };
   const BACKUP_TYPE = { pack: '整合包备份', dmf: 'DMF 备份', manual: '手动快照', load_order: '清单备份' };
 
@@ -155,6 +156,7 @@
     devMode: false,
     iconColor: 'theme',
     settingsTab: 'general',
+    treasurePage: 'docs',
     // myMods: [],      // 模组库功能暂时停用
     // myModsData: null, // 模组库功能暂时停用
   };
@@ -172,6 +174,39 @@
   async function withActivity(key, label, work) {
     beginActivity(key, label);
     try { return await work(); } finally { endActivity(key); }
+  }
+  const TREASURE_DOCS = [
+    {
+      title: '暗潮错误代码合集与解决方案',
+      source: 'Bilibili · 图文',
+      description: '汇总《Warhammer 40,000: Darktide》常见错误代码、可能原因与对应解决方案；遇到游戏或 Mod 报错时可以先去原文查找对应条目。',
+      url: 'https://www.bilibili.com/opus/956608909234143235?from=search&spm_id_from=333.337.0.0',
+    },
+  ];
+  function setTreasurePage(page) {
+    if (!['docs', 'tools'].includes(page)) page = 'docs';
+    state.treasurePage = page;
+    document.querySelectorAll('.treasure-nav-btn').forEach((b) => {
+      const active = b.dataset.treasurePage === page;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    document.querySelectorAll('.treasure-page').forEach((p) => p.classList.toggle('active', p.dataset.treasurePagePanel === page));
+  }
+  function renderTreasureDocs() {
+    const host = $('treasureDocList'); if (!host) return;
+    host.innerHTML = TREASURE_DOCS.map((d, i) => `<article class="doc-link-card" style="--i:${i}">
+      <div class="doc-link-top"><span class="doc-link-source">${esc(d.source)}</span><span class="doc-link-arrow">↗</span></div>
+      <h3>${esc(d.title)}</h3>
+      <p>${esc(d.description)}</p>
+      <div class="doc-link-foot">
+        <span class="muted small">仅跳转到原作者发布的原文，本应用不转载正文</span>
+        <button class="btn accent" data-doc-url="${esc(d.url)}">前往原文 ↗</button>
+      </div>
+    </article>`).join('');
+    host.querySelectorAll('[data-doc-url]').forEach((b) => {
+      b.onclick = () => rpc('open_url', { url: b.dataset.docUrl }).catch(showErr);
+    });
   }
 
   let dragName = null;
@@ -370,6 +405,11 @@
     pill.title = s.gameDir || '未找到游戏目录';
     $('btnLaunch').disabled = !!s.gameRunning;
     $('btnLaunch').title = s.gameRunning ? '游戏正在运行' : '启动 Darktide.exe';
+    const officialLaunchBtn = $('btnLaunchOfficialLauncher');
+    if (officialLaunchBtn) {
+      officialLaunchBtn.disabled = !!s.gameRunning || !s.gameDirValid;
+      officialLaunchBtn.title = !s.gameDirValid ? '请先设置正确的游戏目录' : (s.gameRunning ? '游戏正在运行' : '通过游戏自带的 launcher\\Launcher.exe 启动');
+    }
     $('btnKill').disabled = !s.gameRunning;
     $('btnKill').title = s.gameRunning ? '强制终止 Darktide.exe 进程树（未保存进度会丢失）' : '游戏未在运行';
     $('aboutVersion').textContent = `v${s.version} · ${s.app || '哀星启动器'}`;
@@ -1603,6 +1643,7 @@
     else if (view === 'logs') loadLogs();
     else if (view === 'nexus') loadNexusView();
     else if (view === 'settings') renderSettings();
+    else if (view === 'treasure') { setTreasurePage(state.treasurePage || 'docs'); renderTreasureDocs(); }
   }
 
   function bindEvents() {
@@ -1674,6 +1715,14 @@
     $('btnLaunch').onclick = async () => {
       try { const r = await rpc('launch_game'); toast(r.ok ? r.message : (r.error || '启动失败'), r.ok ? 'ok' : 'err'); await refreshStatusOnly(); setTimeout(refreshStatusOnly, 2500); }
       catch (e) { showErr(e); }
+    };
+    document.querySelectorAll('.treasure-nav-btn').forEach((b) => b.addEventListener('click', () => setTreasurePage(b.dataset.treasurePage)));
+    $('btnLaunchOfficialLauncher').onclick = async () => {
+      try {
+        const r = await withActivity('official-launch', '正在通过游戏原版启动器启动…', () => rpc('launch_official_launcher'));
+        toast(r.ok ? r.message : (r.error || '启动失败'), r.ok ? 'ok' : 'err');
+        await refreshStatusOnly(); setTimeout(refreshStatusOnly, 2500);
+      } catch (e) { showErr(e); }
     };
     $('btnKill').onclick = async () => {
       const ok = await modal({ title: '强制终止游戏', text: '立即结束 Darktide.exe 及其子进程？\n未保存的游戏进度会丢失。', okText: '强制终止', danger: true });

@@ -62,6 +62,7 @@ Mourningstar Launcher references the feature design of the upstream Darktide Mod
 - **DMF & launch**: DMF install/enable/disable, launch/kill the game, runtime write lock, pre-launch shader cache validation.
 - **Nexus Mods**: public GraphQL search/details; personal API Key + official REST `download_link.json`; Premium downloads directly, free accounts continue through the `nxm://` callback from the browser's "Mod Manager Download" button; update checks cover all installed Mods with selectable batch updates.
 - **Logs & diagnostics**: log levels/search, Mod error ranking, crash analysis, diagnostic ZIP export and one-click reveal in Explorer.
+- **Treasure Box**: sidebar entry with vertical navigation for "Useful Docs & Links" and "Handy Tools". Documents are external-link cards to the original author's page without reposting content; Handy Tools includes "Launch via Original Launcher", which calls the game's bundled `launcher\Launcher.exe` to fix the UI switching to English after some updates.
 - **UI & settings**: light luminous glass interface, six themes, new emblem and custom in-app logo color; settings tabs "General / Appearance / Backup & Cache / About / Developer (hidden)".
 
 > See **[Detailed Features](docs/FEATURES.md)** for the complete documentation.

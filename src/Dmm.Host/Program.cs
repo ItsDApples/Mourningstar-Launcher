@@ -176,6 +176,7 @@ internal static class Program
         "install_dmf" => ws.InstallDmf(Bool(p, "force", false)),
         "patch_toggle" => ws.ToggleDmfPatch(Bool(p, "enable", true)),
         "launch_game" => ws.LaunchGame(),
+        "launch_official_launcher" => ws.LaunchOfficialLauncher(),
         "terminate_game" => ws.TerminateGame(),
         "simulate_game" => Simulate(ws, Bool(p, "running", false)),
         "get_process_info" => ws.GetGameProcessInfo(),

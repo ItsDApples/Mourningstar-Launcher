@@ -90,6 +90,26 @@ public sealed partial class Workspace
         catch (Exception ex) { return new { ok = false, error = "启动失败: " + ex.Message }; }
     }
 
+    /// <summary>通过游戏自带的 launcher\Launcher.exe 启动（用于修复部分游戏更新后界面变英文的问题）。</summary>
+    public object LaunchOfficialLauncher()
+    {
+        if (!GameDirValid) return new { ok = false, error = "未设置正确的游戏目录" };
+        if (IsGameRunning()) return new { ok = false, error = "游戏已在运行" };
+        var exe = Path.Combine(GameDir!, "launcher", "Launcher.exe");
+        if (!File.Exists(exe)) return new { ok = false, error = "未找到游戏原版启动器 launcher\\Launcher.exe，请检查游戏文件完整性" };
+        try
+        {
+            var psi = new ProcessStartInfo(exe)
+            {
+                WorkingDirectory = Path.GetDirectoryName(exe)!,
+                UseShellExecute = true,
+            };
+            var proc = Process.Start(psi);
+            return new { ok = true, message = "已通过游戏原版启动器启动，请在启动器中确认语言设置…", pid = proc?.Id };
+        }
+        catch (Exception ex) { return new { ok = false, error = "启动原版启动器失败: " + ex.Message }; }
+    }
+
     public object TerminateGame()
     {
         var killed = 0;

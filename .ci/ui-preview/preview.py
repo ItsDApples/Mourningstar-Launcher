@@ -141,6 +141,14 @@ def main():
         page.wait_for_timeout(450)
         page.screenshot(path=str(out / "13-import-custom-1180x790.png"))
         results.append({"shot": "13-import-custom-1180x790.png", "state": page.evaluate("() => ({ dialog: !!document.querySelector('.import-modal'), groups: document.querySelectorAll('.import-group').length, options: document.querySelectorAll('.import-opt').length, active: Array.from(document.querySelectorAll('.import-opt.active')).map(b => b.dataset.group + ':' + b.dataset.value) })")})
+        # Treasure box: vertical internal navigation with docs links and handy tools
+        page.locator('.nav-btn[data-view="treasure"]').click(); page.wait_for_timeout(550)
+        page.screenshot(path=str(out / "21-treasure-docs-1180x790.png"))
+        results.append({"shot": "21-treasure-docs-1180x790.png", "state": page.evaluate("() => ({ active: (document.querySelector('.view.active') || {}).id, activePage: (document.querySelector('.treasure-page.active') || {}).dataset.treasurePagePanel, docs: document.querySelectorAll('.doc-link-card').length, linkText: (document.querySelector('.doc-link-card .btn') || {}).textContent, hasBilibili: (document.querySelector('.doc-link-card') || {}).textContent.includes('Bilibili') })")})
+        page.locator('.treasure-nav-btn[data-treasure-page="tools"]').click(); page.wait_for_timeout(350)
+        page.screenshot(path=str(out / "22-treasure-tools-1180x790.png"))
+        results.append({"shot": "22-treasure-tools-1180x790.png", "state": page.evaluate("() => ({ active: (document.querySelector('.view.active') || {}).id, activePage: (document.querySelector('.treasure-page.active') || {}).dataset.treasurePagePanel, buttonText: (document.getElementById('btnLaunchOfficialLauncher') || {}).textContent, enabled: !document.getElementById('btnLaunchOfficialLauncher').disabled, hasDescription: (document.querySelector('.tool-card') || {}).textContent.includes('launcher\\\\Launcher.exe') })")})
+        page.locator('#btnLaunchOfficialLauncher').click(); page.wait_for_timeout(250)
         # Developer mode reveals dependency check, rebuild-order and test/simulate tiles in Settings
         page.keyboard.press("Escape"); page.wait_for_timeout(200)
         page.locator('.nav-btn[data-view="settings"]').click(); page.wait_for_timeout(450)
@@ -173,6 +181,8 @@ def main():
         elif shot.startswith("18-") and (st.get("activeTab") != "cleanup" or st.get("activePage") != "cleanup" or not st.get("hasSave") or not st.get("hasCleanupBackups") or not st.get("hasCleanupCache") or not st.get("hasShaderCache") or "备份" not in (st.get("stats") or "")): bad.append(r)
         elif shot.startswith("19-") and (st.get("activeTab") != "about" or st.get("activePage") != "about" or st.get("heading") != "关于" or not st.get("repoButton") or not st.get("upstreamButton") or "CiJhuiDi/DarktideModManager" not in (st.get("aboutText") or "") or "ItsDApples" not in (st.get("aboutText") or "") or "CiJhuiDi7788" not in (st.get("aboutText") or "")): bad.append(r)
         elif shot.startswith("20-") and (not st.get("visible") or "正在导出诊断包" not in (st.get("label") or "")): bad.append(r)
+        elif shot.startswith("21-") and (st.get("active") != "view-treasure" or st.get("activePage") != "docs" or st.get("docs") != 1 or "前往原文" not in (st.get("linkText") or "") or not st.get("hasBilibili")): bad.append(r)
+        elif shot.startswith("22-") and (st.get("active") != "view-treasure" or st.get("activePage") != "tools" or st.get("buttonText") != "用原版启动器启动" or not st.get("enabled") or not st.get("hasDescription")): bad.append(r)
         elif shot.startswith("14-") and (not st.get("enabled") or not st.get("optionsVisible") or st.get("activeTab") != "developer" or st.get("activePage") != "developer" or st.get("tabs") != ["通用", "外观主题", "备份与缓存", "关于", "开发者"] or st.get("tiles") != 3 or not st.get("hasDeps") or not st.get("hasRebuild") or not st.get("hasSim")): bad.append(r)
     if bad or errors:
         print("BAD", json.dumps(bad, ensure_ascii=False)); return 1

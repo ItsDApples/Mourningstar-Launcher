@@ -106,6 +106,7 @@
     if (method === 'nexus_set_key') { previewLoggedIn = true; return { ok: true, keySource: 'dpapi' }; }
     if (method === 'nexus_clear_key') { previewLoggedIn = false; return { ok: true }; }
     if (method === 'nexus_take_nxm_links') return [];
+    if (method === 'launch_official_launcher') return { ok: true, message: '已通过游戏原版启动器启动，请在启动器中确认语言设置…', pid: 4242 };
     if (method === 'export_diagnostics') {
       await new Promise((resolve) => setTimeout(resolve, 700));
       return { ok: true, name: 'Mourningstar_diagnostics_20270101_170000.zip', path: 'C:\\Users\\Player\\AppData\\Roaming\\com.itsdapples.mourningstar\\exports\\Mourningstar_diagnostics_20270101_170000.zip' };

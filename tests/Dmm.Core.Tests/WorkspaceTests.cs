@@ -480,6 +480,14 @@ public sealed class WorkspaceTests : IDisposable
         Assert.False(File.Exists(zip));
     }
 
+    [Fact]
+    public void LaunchOfficialLauncher_WithoutLauncherExecutable_ReturnsClearError()
+    {
+        var res = JsonDefaults.ToJson(_ws.LaunchOfficialLauncher());
+        Assert.Contains("\"ok\": false", res);
+        Assert.Contains("launcher\\\\Launcher.exe", res);
+    }
+
     private static byte[] MakePackZip(string[] modNames, string? order)
     {
         using var ms = new MemoryStream();

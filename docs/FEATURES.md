@@ -116,6 +116,12 @@ The import dialog separates **Load Order** and **Mods Folder** into two independ
   - About: project, maintainer, upstream repository and upstream author, data directory, version, tech stack, data/backup/export folder buttons, repository/upstream buttons and license summary
 - Long-running actions (import/export, diagnostics export, Nexus downloads and NXM waiting, update checks and batch updates, backup create/restore, DMF install/toggle, shader cache, storage cleanup, save order / apply profile) show a global animated top progress bar with the current activity label; completion results still appear as bottom-right notifications.
 
+## Treasure Box
+
+- New sidebar entry below Settings, with an internal vertical navigation:
+  - **Useful Docs & Links**: cards linking to original external documents. Only links, titles and short descriptions are stored locally; full content is never reposted. The first entry links to the Darktide error-code collection and solutions on Bilibili (`https://www.bilibili.com/opus/956608909234143235`).
+  - **Handy Tools**: **Launch via Original Launcher** calls `launcher\Launcher.exe` from the game directory instead of `binaries\Darktide.exe`, intended to fix the UI switching to English after some game updates. Confirm the language inside the official launcher.
+
 ## Data & Directories
 
 | Path under `%APPDATA%\com.itsdapples.mourningstar\` | Contents |

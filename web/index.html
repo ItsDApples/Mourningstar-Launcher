@@ -51,6 +51,10 @@
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.9 19.3a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.7 15a1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.7 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.7a1.7 1.7 0 0 0 1.03-1.56V3a2 2 0 1 1 4 0v.09A1.7 1.7 0 0 0 15 4.7a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.3 9v.01A1.7 1.7 0 0 0 20.86 10H21a2 2 0 1 1 0 4h-.09A1.7 1.7 0 0 0 19.4 15Z"/></svg>
           <span>设置</span>
         </button>
+        <button class="nav-btn" data-view="treasure" title="百宝箱">
+          <svg viewBox="0 0 24 24"><path d="M4 9.5V19a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 19V9.5"/><path d="M3.5 9.5h17M5.5 9.5V6.8A1.8 1.8 0 0 1 7.3 5h9.4a1.8 1.8 0 0 1 1.8 1.8v2.7M9.5 13.5h5"/></svg>
+          <span>百宝箱</span>
+        </button>
       </nav>
       <div class="rail-bottom">
         <button id="btnLaunch" class="launch-btn" title="启动 Darktide.exe">
@@ -412,6 +416,48 @@
             </div>
           </div>
         </section>
+
+      <section class="view" id="view-treasure">
+        <div class="treasure-layout">
+          <aside class="treasure-nav" role="tablist" aria-label="百宝箱分类">
+            <button type="button" class="treasure-nav-btn active" data-treasure-page="docs" role="tab" aria-selected="true">
+              <svg viewBox="0 0 24 24"><path d="M5.5 4.5h9.2l3.8 3.8v11.2H5.5z"/><path d="M14.7 4.5v3.9h3.8M8.6 12h6.8M8.6 15.4h5.2"/></svg>
+              <span>常用文档及网址</span>
+            </button>
+            <button type="button" class="treasure-nav-btn" data-treasure-page="tools" role="tab" aria-selected="false">
+              <svg viewBox="0 0 24 24"><path d="M14.6 6.2a4.2 4.2 0 0 0-5.4 5.4L4 16.8 7.2 20l5.2-5.2a4.2 4.2 0 0 0 5.4-5.4l-2.7 2.7-2.4-2.4z"/></svg>
+              <span>妙妙工具</span>
+            </button>
+          </aside>
+          <div class="treasure-pages">
+            <div class="treasure-page active" data-treasure-page-panel="docs" role="tabpanel">
+              <div class="treasure-page-head">
+                <h2>常用文档及网址</h2>
+                <p>这里只整理原文档网址，不转载正文；点击「前往原文」会在默认浏览器打开原作者发布的页面，版权归原作者所有。</p>
+              </div>
+              <div id="treasureDocList" class="doc-link-list"></div>
+            </div>
+            <div class="treasure-page" data-treasure-page-panel="tools" role="tabpanel">
+              <div class="treasure-page-head">
+                <h2>妙妙工具</h2>
+                <p>针对特定情况的实用小工具，帮助处理游戏更新后的常见小问题。</p>
+              </div>
+              <div class="tool-card-list">
+                <article class="tool-card">
+                  <div class="tool-icon"><svg viewBox="0 0 24 24"><path d="M4 7.5h16v11H4z"/><path d="M4 11h16M8 7.5V5.8h8v1.7M8 16h3"/></svg></div>
+                  <div class="tool-info">
+                    <h3>通过游戏原版启动器启动</h3>
+                    <p>不直接启动 <code>binaries\Darktide.exe</code>，而是调用游戏自带的 <code>launcher\Launcher.exe</code>。用于修复部分游戏更新后界面变成英文的问题；启动后请在官方启动器中确认语言设置。</p>
+                    <div class="btn-row">
+                      <button id="btnLaunchOfficialLauncher" class="btn accent">用原版启动器启动</button>
+                    </div>
+                  </div>
+                </article>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
       </main>
 
       <footer class="statusbar">

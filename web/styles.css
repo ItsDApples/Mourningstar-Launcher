@@ -362,6 +362,36 @@ input[type="checkbox"] { accent-color: var(--accent-strong); width: 15px; height
 .settings-page { display: none; flex: 1; min-height: 0; flex-direction: column; }
 .settings-page.active { display: flex; animation: view-in .2s var(--ease-out) both; }
 .settings-page .settings-grid { flex: 1; }
+.treasure-layout { flex: 1; min-height: 0; display: flex; gap: 16px; padding-bottom: 22px; }
+.treasure-nav { width: 206px; flex-shrink: 0; align-self: flex-start; display: flex; flex-direction: column; gap: 6px; padding: 6px; border-radius: 18px; background: rgba(255,255,255,.58); border: 1px solid rgba(255,255,255,.72); box-shadow: var(--shadow-soft); }
+.treasure-nav-btn { display: flex; align-items: center; gap: 10px; border: 0; background: transparent; border-radius: 13px; padding: 11px 12px; color: var(--ink-2); font: inherit; font-size: 12.5px; font-weight: 700; text-align: left; cursor: pointer; transition: background-color .18s ease, color .18s ease, box-shadow .2s ease, transform .2s var(--ease-spring); }
+.treasure-nav-btn svg { width: 18px; height: 18px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.treasure-nav-btn:hover { color: var(--ink); background: rgba(255,255,255,.72); }
+.treasure-nav-btn:active { transform: scale(.97); }
+.treasure-nav-btn.active { color: var(--accent-deep); background: linear-gradient(150deg, #fff, rgba(var(--accent-rgb), .14)); box-shadow: 0 5px 14px -10px rgba(35,52,89,.35), inset 0 0 0 1px rgba(var(--accent-rgb), .24); }
+.treasure-pages { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; padding-right: 2px; }
+.treasure-page { display: none; }
+.treasure-page.active { display: block; animation: view-in .2s var(--ease-out) both; }
+.treasure-page-head { margin: 4px 2px 14px; }
+.treasure-page-head h2 { margin: 0 0 5px; font-size: 20px; font-weight: 780; letter-spacing: -.02em; color: var(--ink); }
+.treasure-page-head p { margin: 0; font-size: 12.5px; line-height: 1.7; color: var(--ink-2); }
+.doc-link-list, .tool-card-list { display: flex; flex-direction: column; gap: 12px; }
+.doc-link-card, .tool-card { position: relative; border-radius: 20px; background: linear-gradient(160deg, rgba(255,255,255,.96), rgba(244,247,252,.88)); border: 1px solid rgba(255,255,255,.8); box-shadow: var(--shadow-soft); transition: transform .24s var(--ease-spring), box-shadow .24s ease; }
+.doc-link-card { padding: 18px 20px; }
+.doc-link-card:hover, .tool-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-float); }
+.doc-link-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.doc-link-source { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-deep); font-size: 10.5px; font-weight: 750; letter-spacing: .05em; }
+.doc-link-arrow { color: var(--accent-deep); font-size: 16px; font-weight: 700; }
+.doc-link-card h3 { margin: 0 0 6px; font-size: 15px; font-weight: 750; color: var(--ink); }
+.doc-link-card p { margin: 0 0 14px; max-width: 72ch; font-size: 12.5px; line-height: 1.7; color: var(--ink-2); }
+.doc-link-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.tool-card { display: flex; align-items: flex-start; gap: 16px; padding: 18px 20px; }
+.tool-icon { width: 44px; height: 44px; border-radius: 14px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: var(--accent-deep); background: var(--accent-soft); }
+.tool-icon svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tool-info { flex: 1; min-width: 0; }
+.tool-info h3 { margin: 0 0 5px; font-size: 14.5px; font-weight: 750; color: var(--ink); }
+.tool-info p { margin: 0 0 12px; font-size: 12.5px; line-height: 1.7; color: var(--ink-2); }
+@media (max-width: 960px) { .treasure-layout { flex-direction: column; } .treasure-nav { width: 100%; flex-direction: row; flex-wrap: wrap; } .treasure-nav-btn { flex: 1; justify-content: center; } }
 .panel { background: linear-gradient(160deg, rgba(255,255,255,.95), rgba(255,255,255,.77)); border: 1px solid rgba(255,255,255,.9); border-radius: var(--radius-lg); padding: 20px; display: flex; flex-direction: column; gap: 12px; min-width: 0; box-shadow: var(--shadow-card); }
 .panel h3 { margin: 0; font-size: 15.5px; font-weight: 750; letter-spacing: -.015em; color: var(--ink); }
 .panel p { margin: 0; line-height: 1.72; font-size: 12.5px; }
