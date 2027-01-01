@@ -1,49 +1,115 @@
 # 哀星启动器 · Mourningstar
 
-**Mourningstar-Warhammer40k-Darktide-Launcher** — 《Warhammer 40,000: Darktide》的启动器与 Mod 管理器，基于 **Tauri 2 + C# / .NET 8**。
+**Mourningstar-Warhammer40k-Darktide-Launcher** — 《Warhammer 40,000: Darktide》的启动器与 Mod 管理器。
 
-- 技术结构、模块职责、发布与体积说明：[架构说明](docs/ARCHITECTURE.md)
-- Nexus Mods 登录、下载、更新检查与代理/hosts 中转说明：[Nexus 集成说明](docs/NEXUS.md)
+[![Release](https://img.shields.io/github/v/release/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher?style=flat-square&label=release)](https://github.com/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher/releases)
+[![Downloads](https://img.shields.io/github/downloads/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher/total?style=flat-square&label=downloads)](https://github.com/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher/releases)
+[![Stars](https://img.shields.io/github/stars/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher?style=flat-square&label=stars)](https://github.com/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher/stargazers)
+[![Forks](https://img.shields.io/github/forks/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher?style=flat-square&label=forks)](https://github.com/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher/forks)
+[![Issues](https://img.shields.io/github/issues/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher?style=flat-square&label=issues)](https://github.com/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher/issues)
+[![License](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-blue?style=flat-square)](LICENSE)
 
-## 功能
+![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D6?style=flat-square&logo=windows&logoColor=white)
+![C#](https://img.shields.io/badge/C%23-.NET%208-512BD4?style=flat-square&logo=csharp&logoColor=white)
+![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB?style=flat-square&logo=tauri&logoColor=white)
+![Rust](https://img.shields.io/badge/Rust-stable-000000?style=flat-square&logo=rust&logoColor=white)
+![WebView2](https://img.shields.io/badge/WebView2-Runtime-0A84FF?style=flat-square&logo=microsoftedge&logoColor=white)
 
-- **模组管理**：未启用 / 已启用 / 详情三栏；搜索、双击启停、拖拽排序、跨栏启用、保存 / 撤销与脏状态提示。
-- **无损清单与独立备注**：保留 `--` 停用行、独立注释与含空格的 Mod 名。备注统一保存在数据目录的 `mod_notes.json`，不再写进启用行的行尾；启用行只输出 `ModName`，只有停用行 `--ModName` 才允许附带备注（暗潮 Mod Loader 不接受启用行行尾的备注/中文）。启动时会把旧版 `notes.json` 与清单行尾备注迁移进 `mod_notes.json` 并清理启用行；导入整合包会导入其中备注（行尾注释与 `mod_notes.json`），导出整合包把备注单独放进 `mod_notes.json`。
-- **模组行右键菜单**：当前提供启用 / 停用、打开该 Mod 自己的目录；模组库相关项已暂时注释停用。
-- **预设与备份**：预设保存 / 应用前差异预览 / 删除；手动快照、导入前自动备份、整包恢复、删除与备份清单保留。
-- **导入导出（全自定义）**：支持 zip / tar / tgz，7z / rar 依赖本机 7-Zip / WinRAR。导入时 **模组清单** 与 **模组文件夹** 各自独立选择 **替换 / 合并 / 保留原有**：
-  - 清单合并时，重叠 Mod 保留本地启停状态、顺序与备注；本地已安装但停用的 Mod 不会被包内启用重新启用；只追加本地没有的新 Mod。
-  - 文件夹替换前自动备份并同步自管 Mod；合并覆盖同名文件、保留其余本地 Mod；保留原有则不写入任何文件。
-  - 可导出已启用 / 全部 / 仅清单三种 ZIP。
-- **管理器库（暂时停用）**：前端侧栏入口、模组库页面、详情页按钮、右键菜单项及相关事件处理均已注释隐藏；后端 C# 接口与数据保留，后续可恢复。
-- **备份与缓存清理**：所有备份统一放在启动器自身数据目录的 `backups/` 下（整合包/导入备份、手动快照、DMF 备份、清单备份、删除回收与替换旧版备份；旧 `dmf_backups/` 启动时自动收口）。设置页新增「备份与缓存清理」：可开启定期清理（间隔天数）、设置备份保留天数、缓存保留天数、每类备份数量上限与备份总容量上限（MB），也可手动「立即清理备份 / 立即清理缓存」并查看占用；缓存包括 Nexus 下载压缩包与着色器缓存，导出文件不会被清理。
-- **DMF 与启动器**：DMF 状态检测 / 安装 / 启用 / 停用；启动/强杀 `Darktide.exe`；游戏运行时锁定写操作；启动前自动构建着色器缓存（失败不阻止启动）。
-- **日志与诊断**：控制台日志分类、关键词过滤、MOD 错误排行、crashify / 原生崩溃块、诊断 ZIP；启动异常退出码提示疑似崩溃。
-- **依赖检查**：解析 `required` / `self_after` / `self_before`，报告缺依赖、未启用依赖、顺序问题与循环依赖；每次启动自动检查一次。
-- **开发者模式**：设置页开关本地记忆；开启后显示开发者选项——依赖检查、重建清单、测试与模拟。
-- **Nexus Mods 集成**：
-  - 搜索、排序、分页、详情、文件列表使用公开 GraphQL；API Key 通过 Windows DPAPI 保存（也可用 `NEXUS_API_KEY`），并在 Nexus 页面输入验证；
-  - 下载使用 Nexus 官方 REST `download_link.json`：Premium 账号由 API Key 直接取得 CDN 直链；免费账号在官方接口返回 403 时，通过应用注册的 `nxm://` 协议处理器接管浏览器 Mod 页面上的「Mod Manager Download」，收到临时 `key/expires` 后自动继续下载与安装；
-  - 模组页「检查更新」覆盖所有已安装 Mod；自动检查仅在每次启动器启动时执行一次；默认 8 路并发、复用 HTTP 连接池；
-  - 有更新时模组页显示小框与行内标记，点击后弹窗展示版本/作者/更新时间/摘要，默认全选后覆盖更新并备份；
-  - 自动更新设置弹窗；检查在后台任务运行，不阻塞管理器库、日志、设置等页面。
-- **界面与主题**：浅色流光玻璃界面；六套主题色（深渊绿、欢愉紫、疫病青、愤怒橙、神秘蓝、帝皇金）；新方舟星翼徽记；应用内 Logo 支持跟随主题或自定义颜色，软件/窗口/任务栏/安装包图标固定为蓝色。
-- **设置页标签导航**：顶部标签分为「通用 / 外观主题 / 备份与缓存 / 开发者（仅开发者模式开启时显示）/ 关于」；通用包含开发者模式开关、游戏目录、DMF 组件、着色器缓存；外观主题含主题色与 Logo 颜色；备份与缓存清理、关于各自独立成页。
+## 项目简介
+
+哀星启动器是面向《Warhammer 40,000: Darktide》的 Windows 桌面工具：统一管理游戏 Mod 的启停、排序、备注与预设，支持整合包导入导出、备份恢复、DMF 组件安装与着色器缓存构建，并集成 Nexus Mods 搜索、官方 REST 下载与更新检查。
+
+项目使用 **Tauri 2 + Rust** 作为桌面壳，**C# / .NET 8** 单文件 sidecar 承载全部业务逻辑；前端为原生 HTML / CSS / JavaScript，无额外运行时依赖。
+
+## 技术栈
+
+| 层次 | 技术 |
+| --- | --- |
+| 桌面应用 | Tauri 2、WebView2、Windows NSIS 安装包 |
+| 桌面壳 | Rust、`tauri-plugin-single-instance`、`nxm://` 协议注册 |
+| 业务后端 | C# / .NET 8、单一文件裁剪发布、JSON-RPC over stdin/stdout |
+| 前端 | 原生 HTML / CSS / JavaScript（无构建步骤） |
+| 数据处理 | `System.Text.Json`、DPAPI 凭据加密、NDJSON / ZIP |
+| 网络集成 | Nexus Mods GraphQL v2、REST v1、NXM 下载授权、HTTP/hosts 中转兼容 |
+| 测试与 CI | xUnit、GitHub Actions（Windows）、UI Preview 无头截图断言 |
+| 打包发布 | NSIS、LZMA、`gh release`、SHA-256 校验 |
+
+## 项目统计
+
+| 最新版本 | 总下载量 | Stars | Forks | Open Issues |
+| --- | --- | --- | --- | --- |
+| [![Release](https://img.shields.io/github/v/release/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher?style=flat-square)](https://github.com/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher/releases) | [![Downloads](https://img.shields.io/github/downloads/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher/total?style=flat-square)](https://github.com/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher/releases) | [![Stars](https://img.shields.io/github/stars/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher?style=flat-square)](https://github.com/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher/stargazers) | [![Forks](https://img.shields.io/github/forks/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher?style=flat-square)](https://github.com/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher/forks) | [![Issues](https://img.shields.io/github/issues/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher?style=flat-square)](https://github.com/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher/issues) |
+
+> 统计徽章由 GitHub / Shields.io 实时生成；下载量按 GitHub Releases 资产下载次数统计。
+
+## 作者与上游
+
+- **当前项目维护者**：ItsDApples（显示名 DApples_）— [GitHub](https://github.com/ItsDApples)
+- **上游项目**：[CiJhuiDi/DarktideModManager](https://github.com/CiJhuiDi/DarktideModManager)（原「暗潮 Mod 管理器」）
+- **上游作者**：CiJhuiDi（显示名 CiJhuiDi7788）— [GitHub](https://github.com/CiJhuiDi)
+- **当前仓库**：[ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher](https://github.com/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher)
+
+哀星启动器在功能设计上参考了上游「暗潮 Mod 管理器」，并将界面与核心重写为 Tauri 2 + C# / .NET 8；原上游项目的许可证与 `Required Notice` 已保留在 [LICENSE](LICENSE)。上游项目、Mod 作者与游戏厂商均为独立第三方。
+
+## 功能速览
+
+- **模组管理**：三栏启停、搜索、拖拽排序、预设、脏状态保存 / 撤销；运行中写锁保护。
+- **独立备注库**：备注保存在 `mod_notes.json`；启用行只写 Mod 名，停用行 `--ModName` 才允许行尾备注，避免 Mod Loader 报错。
+- **导入导出**：整合包 / 单 Mod 导入，清单与 Mods 文件夹各自独立选择替换 / 合并 / 保留；替换前自动备份，支持备注导入导出。
+- **备份与清理**：所有备份统一收口到启动器数据的 `backups/`；设置页可手动或定期清理旧备份、下载缓存与着色器缓存。
+- **DMF 与启动**：DMF 安装 / 启用 / 停用、游戏启动 / 强杀、运行锁、启动前着色器缓存校验。
+- **Nexus Mods**：公开 GraphQL 搜索 / 详情；个人 API Key + 官方 REST `download_link.json`；Premium 直接下载，免费账号通过浏览器「Mod Manager Download」的 `nxm://` 回调继续；覆盖全部已安装 Mod 的更新检查与勾选更新。
+- **日志与诊断**：日志分级 / 搜索、Mod 错误排行、崩溃分析、诊断 ZIP 导出与一键定位文件。
+- **界面与设置**：浅色流光玻璃、六套主题色、新方舟星翼徽记与 Logo 自定义颜色；设置页顶部标签「通用 / 外观主题 / 备份与缓存 / 开发者（隐藏）/ 关于」。
+
+> 完整功能与细节请见 **[功能详细介绍](docs/FEATURES.md)**。
+
+## 下载与安装
+
+前往 **[GitHub Releases](https://github.com/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher/releases/latest)** 下载最新版本：
+
+```text
+Mourningstar_v<版本>_x64-setup.exe
+```
+
+### 系统要求
+
+- Windows 10 / 11 x64
+- WebView2 Runtime（Windows 11 通常自带；部分 Windows 10 需要安装）
+- 无需单独安装 .NET 运行时（业务后端随安装包携带自包含单文件）
+
+### 安装步骤
+
+1. 从 Releases 下载 `Mourningstar_v<版本>_x64-setup.exe`；每个 Release 同时提供 `SHA256SUMS.txt` 用于校验安装包。
+2. 运行安装程序，按提示完成安装。
+3. 首次启动后在「设置 → 通用」选择包含 `bundle` 或 `Mods` 的暗潮游戏目录，按需安装 / 启用 DMF。
+4. 使用 Nexus 集成时，在「Nexus」页填写并验证个人 API Key；免费账号下载时需在浏览器 Mod 页面点击 **Mod Manager Download**。
+
+> 安装或更新前建议备份游戏目录、Mods 与重要配置；旧版数据目录会在首次以新应用标识启动时自动迁移。
+
+## 文档
+
+| 文档 | 内容 |
+| --- | --- |
+| [功能详细介绍](docs/FEATURES.md) | 所有功能的完整说明与行为细节 |
+| [架构说明](docs/ARCHITECTURE.md) | 分层、模块职责、数据写入安全、清单格式与发布体积 |
+| [Nexus 集成说明](docs/NEXUS.md) | API Key、官方 REST、NXM、更新检查、网络与 hosts 中转 |
+| [构建与发布](docs/BUILDING.md) | 本地构建、依赖、CI / Release 流程与版本发布步骤 |
+| [法律声明与免责声明](docs/LEGAL.md) | 非官方声明、使用风险、免责声明、上游与第三方归属 |
+| [第三方组件许可证](THIRD_PARTY_LICENSES.md) | DMF、dtkit-patch、dt-mod-autopatch 等组件许可 |
 
 ## 构建
 
-前置：Windows 10/11、.NET 8 SDK、Node.js 22、Rust stable（MSVC 工具链）、WebView2 Runtime。
+需要 Windows 10/11、.NET 8 SDK、Node.js 22、Rust stable（MSVC 工具链）与 WebView2 Runtime：
 
 ```powershell
-# 一键：C# 测试 → 发布 C# sidecar → 构建 Tauri NSIS 安装包
 ./scripts/build.ps1
 ```
 
-构建产物位于 `src-tauri/target/release/`，安装包位于 `src-tauri/target/release/bundle/nsis/`。
+更详细的构建依赖、产物位置与发布流程见 [构建与发布](docs/BUILDING.md)。
 
-GitHub Actions 托管在 `windows-2022` 上执行同样的构建、测试与打包；[CI](.github/workflows/ci.yml) 在 push / PR / 手动触发时运行，[Release](.github/workflows/release.yml) 在 tag `v*` 或手动触发时准备发布文件并创建/更新 Release。发布新版本时同步修改 `src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml` 与 `Constants.Version`。
+## 许可证与风险提示
 
-## 许可证与第三方组件
+本项目采用 **PolyForm Noncommercial License 1.0.0**，**禁止商业用途**；分发须随附许可证与 Required Notice，详见 [LICENSE](LICENSE)。
 
-- 本项目采用 **PolyForm Noncommercial License 1.0.0**，禁止商业用途；分发须随附 [LICENSE](LICENSE) 中的许可证与 Required Notice。
-- DMF、dtkit-patch、dt-mod-autopatch 等第三方组件按各自许可证分发，详见 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)。
+本项目是非官方社区工具，与 Fatshark、Games Workshop、Nexus Mods 及其关联公司无隶属、合作或背书关系。本工具会修改游戏目录、Mod 清单、DMF 组件与相关缓存；使用前请自行备份并阅读 **[法律声明、风险提示与免责声明](docs/LEGAL.md)**。
