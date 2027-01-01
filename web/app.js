@@ -1100,29 +1100,85 @@
     root.querySelectorAll('[data-nx-file]').forEach((b) => { b.onclick = () => { const fid = Number(b.dataset.nxFile); close(); installNexusMod(modId, fid, mod.name || '', '下载并安装'); }; });
     root.onclick = (e) => { if (e.target === root) close(); };
   }
-  async function browserInstallNexusMod(modId, fileId = null, targetName = null, label = '') {
-    let plan;
-    try { plan = await rpc('nexus_prepare_browser_download', { modId, fileId: fileId == null ? null : fileId, targetName: targetName || '' }); }
-    catch (e) { return { ok: false, error: (e && e.message) ? e.message : String(e) }; }
-    if (!plan || !plan.ok) return plan || { ok: false, error: '无法准备 Nexus 下载' };
-    toast(`正在通过应用内 Nexus 页面获取 ${plan.modName || label || 'Mod'} 的下载直链…`);
-    let url;
-    try { url = await rpc('nexus_browser_download_url', { pageUrl: plan.pageUrl, gameId: plan.gameId, fileId: plan.fileId }); }
-    catch (e) { return { ok: false, error: '应用内浏览器获取 Nexus 直链失败：' + ((e && e.message) ? e.message : String(e)) }; }
-    if (!url || typeof url !== 'string') return { ok: false, error: 'Nexus 未返回下载直链' };
-    toast(`已取得直链，正在下载并安装 ${plan.modName || label || 'Mod'}…`);
-    try { return await rpc('nexus_install_browser_download', { token: plan.token, url }); }
-    catch (e) { return { ok: false, error: '下载或导入失败：' + ((e && e.message) ? e.message : String(e)) }; }
+  async function ensureNexusLoginForDownload() {
+    if (!state.nexusState) await refreshNexusState();
+    if (state.nexusState && state.nexusState.hasSessionCookie) return true;
+    const go = await modal({
+      title: '需要登录 Nexus Mods',
+      text: '当前尚未登录 Nexus，或登录会话已经过期。\n\n下载 Nexus 文件前需要先登录你的账号：点击“打开登录窗口”，在应用自己的 Nexus 登录弹窗中完成登录；登录成功后会自动继续。',
+      okText: '打开登录窗口',
+    });
+    if (!go) return false;
+    const logged = await nexusLoginFlow();
+    await refreshNexusState();
+    return logged && !!(state.nexusState && state.nexusState.hasSessionCookie);
   }
+
+  async function showNexusDownloadGuide(label = '', count = 1) {
+    const intro = count > 1
+      ? `即将依次更新 ${count} 个 Mod，每个 Mod 都会打开应用内 Nexus 下载窗口。`
+      : `即将为「${label || '该 Mod'}」打开应用内 Nexus 下载窗口。`;
+    return await modal({
+      title: 'Nexus 下载提示',
+      text: `${intro}\n\n① 如果窗口显示登录页：请在该窗口中登录你的 Nexus 账号。\n② 如果出现 Cloudflare 人机验证（Just a moment...）：请在该窗口中完成验证。\n③ 如果页面显示文件列表或下载按钮：请按页面提示点击对应的文件或下载按钮。\n\n请不要关闭该窗口；成功取得直链后会自动下载并安装，完成或失败都会提示。`,
+      okText: count > 1 ? '继续并开始更新' : '继续并打开窗口',
+    });
+  }
+
+  async function browserInstallNexusMod(modId, fileId = null, targetName = null, label = '', opts = {}) {
+    let guideShown = !!opts.skipGuide;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (!(await ensureNexusLoginForDownload())) return { ok: false, cancelled: true };
+      let plan;
+      try { plan = await rpc('nexus_prepare_browser_download', { modId, fileId: fileId == null ? null : fileId, targetName: targetName || '' }); }
+      catch (e) { return { ok: false, error: (e && e.message) ? e.message : String(e) }; }
+      if (!plan || !plan.ok) {
+        if (plan && plan.needLogin) {
+          if (attempt === 0 && (await ensureNexusLoginForDownload())) continue;
+          return { ok: false, error: (plan && plan.error) || '需要登录 Nexus Mods' };
+        }
+        return plan || { ok: false, error: '无法准备 Nexus 下载' };
+      }
+      if (!guideShown) {
+        guideShown = true;
+        const go = await showNexusDownloadGuide(plan.modName || label || '该 Mod', 1);
+        if (!go) return { ok: false, cancelled: true };
+      }
+      toast(`正在通过应用内 Nexus 页面获取 ${plan.modName || label || 'Mod'} 的下载直链…`);
+      let url;
+      try { url = await rpc('nexus_browser_download_url', { pageUrl: plan.pageUrl, gameId: plan.gameId, fileId: plan.fileId }); }
+      catch (e) {
+        const msg = (e && e.message) ? e.message : String(e);
+        if (attempt === 0 && /401|登录会话已过期|登录.*过期|need login/i.test(msg)) {
+          const relogin = await modal({
+            title: 'Nexus 登录会话已过期',
+            text: 'Nexus 返回未登录或登录会话已过期。\n\n请点击“重新登录”，在应用自己的 Nexus 弹窗中登录账号；登录成功后会自动继续本次下载。',
+            okText: '重新登录',
+          });
+          if (!relogin) return { ok: false, cancelled: true };
+          const logged = await nexusLoginFlow();
+          if (!logged) return { ok: false, error: 'Nexus 登录未完成' };
+          continue;
+        }
+        if (/Cloudflare|人机验证|验证/.test(msg)) {
+          await modal({
+            title: '需要完成 Nexus 验证',
+            text: '应用内 Nexus 下载窗口可能需要完成 Cloudflare 人机验证。请在弹窗中点击验证；如果验证窗口被关闭或等待超时，回到主窗口重新点击下载即可。',
+            okText: '知道了',
+          });
+        }
+        return { ok: false, error: '应用内浏览器获取 Nexus 直链失败：' + msg };
+      }
+      if (!url || typeof url !== 'string') return { ok: false, error: 'Nexus 未返回下载直链' };
+      toast(`已取得直链，正在下载并安装 ${plan.modName || label || 'Mod'}…`);
+      try { return await rpc('nexus_install_browser_download', { token: plan.token, url }); }
+      catch (e) { return { ok: false, error: '下载或导入失败：' + ((e && e.message) ? e.message : String(e)) }; }
+    }
+    return { ok: false, error: 'Nexus 登录未完成，已取消下载' };
+  }
+
   async function installNexusMod(modId, fileId, name, actionLabel, targetName = null) {
     if (state.nexusBusy) { toast('已有 Nexus 下载任务正在进行，请稍候…'); return false; }
-    const tracked = ((state.nexusState && state.nexusState.tracking) || []).some((t) => Number(t.modId) === Number(modId));
-    const ok = await modal({
-      title: `${actionLabel} · ${name || 'Nexus 模组'}`,
-      text: `将从 Nexus 下载 ${name || '该 Mod'} 的${fileId ? '所选文件' : '最新主文件'}，保存到本地 downloads 目录后导入游戏 Mods 目录。${tracked ? '\n\n已有本地版本会先自动备份，再覆盖安装。' : ''}\n\n将通过应用内登录窗口得到的 Nexus 网页会话获取直链并直接下载。`,
-      okText: '开始下载',
-    });
-    if (!ok) return false;
     state.nexusBusy = true;
     toast(`正在从 Nexus 下载 ${name || 'Mod'}…`);
     try {
@@ -1133,7 +1189,7 @@
         if (state.view === 'nexus') renderNexusResults();
         return true;
       }
-      toast('下载失败：' + ((r && r.error) || '未知错误'), 'err');
+      if (!(r && r.cancelled)) toast('下载失败：' + ((r && r.error) || '未知错误'), 'err');
       return false;
     } catch (e) { showErr(e); return false; }
     finally { state.nexusBusy = false; }
@@ -1329,10 +1385,11 @@
     if (!names || !names.length) { toast('请至少勾选一个 Mod', 'err'); return false; }
     if (!state.nexusState) await refreshNexusState();
     if (!state.nexusState || !state.nexusState.hasSessionCookie) {
-      if (autoMode) { toast('自动安装需要先在 Nexus 页面通过应用内弹窗登录', 'err'); return false; }
-      toast('更新需要先在本应用的 Nexus 弹窗中登录，正在打开登录窗口…', 'ok');
-      const logged = await nexusLoginFlow();
-      if (!logged) return false;
+      if (!(await ensureNexusLoginForDownload())) return false;
+    }
+    if (!autoMode) {
+      const guide = await showNexusDownloadGuide('', names.length);
+      if (!guide) return false;
     }
     state.nexusBusy = true;
     const pending = [...state.modUpdates];
@@ -1343,10 +1400,11 @@
         if (!u) continue;
         toast(`正在更新 ${u.nexusName || u.modName}（${i + 1}/${names.length}）：v${u.localVersion} → v${u.latestVersion}…`);
         try {
-          const r = await browserInstallNexusMod(u.modId, null, u.modName, u.nexusName || u.modName);
+          const r = await browserInstallNexusMod(u.modId, null, u.modName, u.nexusName || u.modName, { skipGuide: true });
           if (r && r.ok) succeeded.push(u.modName);
           else {
             failed.push({ name: u.modName, error: (r && r.error) || '更新失败' });
+            if (r && r.cancelled) break;
           }
         } catch (e) { failed.push({ name: u.modName, error: e && e.message ? e.message : String(e) }); }
       }
