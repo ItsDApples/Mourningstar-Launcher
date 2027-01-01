@@ -14,7 +14,7 @@ Mourningstar Launcher is an unofficial third-party community tool and is **not a
 
 - Upstream author: **CiJhuiDi** (GitHub: [CiJhuiDi](https://github.com/CiJhuiDi), display name CiJhuiDi7788)
 - Upstream project: [CiJhuiDi/DarktideModManager](https://github.com/CiJhuiDi/DarktideModManager) (formerly "Darktide Mod Manager")
-- Current project: **Mourningstar-Warhammer40k-Darktide-Launcher**, maintained by **ItsDApples** (GitHub: [ItsDApples](https://github.com/ItsDApples), display name DApples_)
+- Current project: **Mourningstar-Launcher**, maintained by **ItsDApples** (GitHub: [ItsDApples](https://github.com/ItsDApples), display name DApples_)
 - This project uses **PolyForm Noncommercial License 1.0.0**, permitting noncommercial use only. The full license and `Required Notice` are in [LICENSE](../LICENSE). Redistribution must include the license and Required Notice.
 - Third-party components DMF, dtkit-patch, dt-mod-autopatch and others are distributed under their own licenses; see [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md).
 

@@ -14,7 +14,7 @@
 
 - 上游项目作者：**CiJhuiDi**（GitHub：[CiJhuiDi](https://github.com/CiJhuiDi)，显示名 CiJhuiDi7788）
 - 上游项目：[CiJhuiDi/DarktideModManager](https://github.com/CiJhuiDi/DarktideModManager)（原「暗潮 Mod 管理器」）
-- 当前项目：**哀星启动器 / Mourningstar-Warhammer40k-Darktide-Launcher**，维护者 **ItsDApples**（GitHub：[ItsDApples](https://github.com/ItsDApples)，显示名 DApples_）
+- 当前项目：**哀星启动器 / Mourningstar-Launcher**，维护者 **ItsDApples**（GitHub：[ItsDApples](https://github.com/ItsDApples)，显示名 DApples_）
 - 本项目采用 **PolyForm Noncommercial License 1.0.0**，仅允许非商业用途；许可证全文与 `Required Notice` 见 [LICENSE](../../LICENSE)。分发时须随附许可证与 Required Notice。
 - DMF、dtkit-patch、dt-mod-autopatch 等第三方组件按各自许可证分发，详见 [第三方组件许可证](THIRD_PARTY_LICENSES.md)。
 

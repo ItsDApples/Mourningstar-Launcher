@@ -2,13 +2,13 @@
 
 # 哀星启动器 · Mourningstar
 
-**Mourningstar-Warhammer40k-Darktide-Launcher** — 《Warhammer 40,000: Darktide》的启动器与 Mod 管理器。
+**Mourningstar-Launcher** — 《Warhammer 40,000: Darktide》的启动器与 Mod 管理器。
 
-[![Release](https://img.shields.io/github/v/release/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher?style=flat-square&label=release)](https://github.com/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher/releases)
-[![Downloads](https://img.shields.io/github/downloads/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher/total?style=flat-square&label=downloads)](https://github.com/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher/releases)
-[![Stars](https://img.shields.io/github/stars/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher?style=flat-square&label=stars)](https://github.com/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher/stargazers)
-[![Forks](https://img.shields.io/github/forks/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher?style=flat-square&label=forks)](https://github.com/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher/forks)
-[![Issues](https://img.shields.io/github/issues/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher?style=flat-square&label=issues)](https://github.com/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher/issues)
+[![Release](https://img.shields.io/github/v/release/ItsDApples/Mourningstar-Launcher?style=flat-square&label=release)](https://github.com/ItsDApples/Mourningstar-Launcher/releases)
+[![Downloads](https://img.shields.io/github/downloads/ItsDApples/Mourningstar-Launcher/total?style=flat-square&label=downloads)](https://github.com/ItsDApples/Mourningstar-Launcher/releases)
+[![Stars](https://img.shields.io/github/stars/ItsDApples/Mourningstar-Launcher?style=flat-square&label=stars)](https://github.com/ItsDApples/Mourningstar-Launcher/stargazers)
+[![Forks](https://img.shields.io/github/forks/ItsDApples/Mourningstar-Launcher?style=flat-square&label=forks)](https://github.com/ItsDApples/Mourningstar-Launcher/forks)
+[![Issues](https://img.shields.io/github/issues/ItsDApples/Mourningstar-Launcher?style=flat-square&label=issues)](https://github.com/ItsDApples/Mourningstar-Launcher/issues)
 [![License](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-blue?style=flat-square)](LICENSE)
 
 ![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D6?style=flat-square&logo=windows&logoColor=white)
@@ -40,7 +40,7 @@
 
 | 最新版本 | 总下载量 | Stars | Forks | Open Issues |
 | --- | --- | --- | --- | --- |
-| [![Release](https://img.shields.io/github/v/release/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher?style=flat-square)](https://github.com/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher/releases) | [![Downloads](https://img.shields.io/github/downloads/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher/total?style=flat-square)](https://github.com/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher/releases) | [![Stars](https://img.shields.io/github/stars/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher?style=flat-square)](https://github.com/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher/stargazers) | [![Forks](https://img.shields.io/github/forks/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher?style=flat-square)](https://github.com/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher/forks) | [![Issues](https://img.shields.io/github/issues/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher?style=flat-square)](https://github.com/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher/issues) |
+| [![Release](https://img.shields.io/github/v/release/ItsDApples/Mourningstar-Launcher?style=flat-square)](https://github.com/ItsDApples/Mourningstar-Launcher/releases) | [![Downloads](https://img.shields.io/github/downloads/ItsDApples/Mourningstar-Launcher/total?style=flat-square)](https://github.com/ItsDApples/Mourningstar-Launcher/releases) | [![Stars](https://img.shields.io/github/stars/ItsDApples/Mourningstar-Launcher?style=flat-square)](https://github.com/ItsDApples/Mourningstar-Launcher/stargazers) | [![Forks](https://img.shields.io/github/forks/ItsDApples/Mourningstar-Launcher?style=flat-square)](https://github.com/ItsDApples/Mourningstar-Launcher/forks) | [![Issues](https://img.shields.io/github/issues/ItsDApples/Mourningstar-Launcher?style=flat-square)](https://github.com/ItsDApples/Mourningstar-Launcher/issues) |
 
 > 统计徽章由 GitHub / Shields.io 实时生成；下载量按 GitHub Releases 资产下载次数统计。
 
@@ -49,7 +49,7 @@
 - **当前项目维护者**：ItsDApples（显示名 DApples_）— [GitHub](https://github.com/ItsDApples)
 - **上游项目**：[CiJhuiDi/DarktideModManager](https://github.com/CiJhuiDi/DarktideModManager)（原「暗潮 Mod 管理器」）
 - **上游作者**：CiJhuiDi（显示名 CiJhuiDi7788）— [GitHub](https://github.com/CiJhuiDi)
-- **当前仓库**：[ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher](https://github.com/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher)
+- **当前仓库**：[ItsDApples/Mourningstar-Launcher](https://github.com/ItsDApples/Mourningstar-Launcher)
 
 哀星启动器在功能设计上参考了上游「暗潮 Mod 管理器」，并将界面与核心重写为 Tauri 2 + C# / .NET 8；原上游项目的许可证与 `Required Notice` 已保留在 [LICENSE](LICENSE)。上游项目、Mod 作者与游戏厂商均为独立第三方。
 
@@ -69,7 +69,7 @@
 
 ## 下载与安装
 
-前往 **[GitHub Releases](https://github.com/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher/releases/latest)** 下载最新版本：
+前往 **[GitHub Releases](https://github.com/ItsDApples/Mourningstar-Launcher/releases/latest)** 下载最新版本：
 
 ```text
 Mourningstar_v<版本>_x64-setup.exe

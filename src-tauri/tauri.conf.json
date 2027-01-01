@@ -29,7 +29,7 @@
     "targets": ["nsis"],
     "category": "Utility",
     "shortDescription": "哀星启动器 · Warhammer 40,000: Darktide Launcher & Mod Manager",
-    "longDescription": "Mourningstar-Warhammer40k-Darktide-Launcher — 哀星启动器，Warhammer 40,000: Darktide 的启动器与 Mod 管理器（Tauri 2 + C#/.NET 8）。",
+    "longDescription": "Mourningstar-Launcher — 哀星启动器，Warhammer 40,000: Darktide 的启动器与 Mod 管理器（Tauri 2 + C#/.NET 8）。",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

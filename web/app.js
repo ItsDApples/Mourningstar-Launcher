@@ -1796,7 +1796,7 @@
     $('btnCleanupCache').onclick = () => runStorageCleanup('cache');
     $('btnOpenBackups').onclick = () => rpc('open_folder', { which: 'backups' }).catch(showErr);
     $('btnOpenExports').onclick = () => rpc('open_folder', { which: 'exports' }).catch(showErr);
-    $('btnOpenRepo').onclick = () => rpc('open_url', { url: 'https://github.com/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher' }).catch(showErr);
+    $('btnOpenRepo').onclick = () => rpc('open_url', { url: 'https://github.com/ItsDApples/Mourningstar-Launcher' }).catch(showErr);
     $('btnOpenUpstream').onclick = () => rpc('open_url', { url: 'https://github.com/CiJhuiDi/DarktideModManager' }).catch(showErr);
 
     // Nexus Mods 搜索 / 下载 / 自动更新

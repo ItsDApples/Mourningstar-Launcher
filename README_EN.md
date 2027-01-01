@@ -2,13 +2,13 @@
 
 # Mourningstar Launcher
 
-**Mourningstar-Warhammer40k-Darktide-Launcher** — a Windows launcher and Mod manager for *Warhammer 40,000: Darktide*.
+**Mourningstar-Launcher** — a Windows launcher and Mod manager for *Warhammer 40,000: Darktide*.
 
-[![Release](https://img.shields.io/github/v/release/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher?style=flat-square&label=release)](https://github.com/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher/releases)
-[![Downloads](https://img.shields.io/github/downloads/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher/total?style=flat-square&label=downloads)](https://github.com/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher/releases)
-[![Stars](https://img.shields.io/github/stars/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher?style=flat-square&label=stars)](https://github.com/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher/stargazers)
-[![Forks](https://img.shields.io/github/forks/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher?style=flat-square&label=forks)](https://github.com/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher/forks)
-[![Issues](https://img.shields.io/github/issues/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher?style=flat-square&label=issues)](https://github.com/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher/issues)
+[![Release](https://img.shields.io/github/v/release/ItsDApples/Mourningstar-Launcher?style=flat-square&label=release)](https://github.com/ItsDApples/Mourningstar-Launcher/releases)
+[![Downloads](https://img.shields.io/github/downloads/ItsDApples/Mourningstar-Launcher/total?style=flat-square&label=downloads)](https://github.com/ItsDApples/Mourningstar-Launcher/releases)
+[![Stars](https://img.shields.io/github/stars/ItsDApples/Mourningstar-Launcher?style=flat-square&label=stars)](https://github.com/ItsDApples/Mourningstar-Launcher/stargazers)
+[![Forks](https://img.shields.io/github/forks/ItsDApples/Mourningstar-Launcher?style=flat-square&label=forks)](https://github.com/ItsDApples/Mourningstar-Launcher/forks)
+[![Issues](https://img.shields.io/github/issues/ItsDApples/Mourningstar-Launcher?style=flat-square&label=issues)](https://github.com/ItsDApples/Mourningstar-Launcher/issues)
 [![License](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-blue?style=flat-square)](LICENSE)
 
 ![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D6?style=flat-square&logo=windows&logoColor=white)
@@ -40,7 +40,7 @@ The project uses **Tauri 2 + Rust** as the desktop shell and a **C# / .NET 8** s
 
 | Latest Release | Total Downloads | Stars | Forks | Open Issues |
 | --- | --- | --- | --- | --- |
-| [![Release](https://img.shields.io/github/v/release/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher?style=flat-square)](https://github.com/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher/releases) | [![Downloads](https://img.shields.io/github/downloads/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher/total?style=flat-square)](https://github.com/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher/releases) | [![Stars](https://img.shields.io/github/stars/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher?style=flat-square)](https://github.com/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher/stargazers) | [![Forks](https://img.shields.io/github/forks/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher?style=flat-square)](https://github.com/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher/forks) | [![Issues](https://img.shields.io/github/issues/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher?style=flat-square)](https://github.com/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher/issues) |
+| [![Release](https://img.shields.io/github/v/release/ItsDApples/Mourningstar-Launcher?style=flat-square)](https://github.com/ItsDApples/Mourningstar-Launcher/releases) | [![Downloads](https://img.shields.io/github/downloads/ItsDApples/Mourningstar-Launcher/total?style=flat-square)](https://github.com/ItsDApples/Mourningstar-Launcher/releases) | [![Stars](https://img.shields.io/github/stars/ItsDApples/Mourningstar-Launcher?style=flat-square)](https://github.com/ItsDApples/Mourningstar-Launcher/stargazers) | [![Forks](https://img.shields.io/github/forks/ItsDApples/Mourningstar-Launcher?style=flat-square)](https://github.com/ItsDApples/Mourningstar-Launcher/forks) | [![Issues](https://img.shields.io/github/issues/ItsDApples/Mourningstar-Launcher?style=flat-square)](https://github.com/ItsDApples/Mourningstar-Launcher/issues) |
 
 > Statistics are rendered live by GitHub / Shields.io. Download counts are based on GitHub Releases asset downloads.
 
@@ -49,7 +49,7 @@ The project uses **Tauri 2 + Rust** as the desktop shell and a **C# / .NET 8** s
 - **Maintainer**: ItsDApples (display name DApples_) — [GitHub](https://github.com/ItsDApples)
 - **Upstream project**: [CiJhuiDi/DarktideModManager](https://github.com/CiJhuiDi/DarktideModManager) (formerly "Darktide Mod Manager")
 - **Upstream author**: CiJhuiDi (display name CiJhuiDi7788) — [GitHub](https://github.com/CiJhuiDi)
-- **Repository**: [ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher](https://github.com/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher)
+- **Repository**: [ItsDApples/Mourningstar-Launcher](https://github.com/ItsDApples/Mourningstar-Launcher)
 
 Mourningstar Launcher references the feature design of the upstream Darktide Mod Manager project, with the UI and core rewritten in Tauri 2 + C# / .NET 8. The upstream license and `Required Notice` are preserved in [LICENSE](LICENSE). The upstream project, Mod authors and game companies are independent third parties.
 
@@ -69,7 +69,7 @@ Mourningstar Launcher references the feature design of the upstream Darktide Mod
 
 ## Download & Install
 
-Go to **[GitHub Releases](https://github.com/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher/releases/latest)** and download the latest:
+Go to **[GitHub Releases](https://github.com/ItsDApples/Mourningstar-Launcher/releases/latest)** and download the latest:
 
 ```text
 Mourningstar_v<version>_x64-setup.exe
