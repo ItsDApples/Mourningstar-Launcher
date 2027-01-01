@@ -1,0 +1,291 @@
+using System.Diagnostics;
+using System.Net;
+using System.Security.Cryptography;
+using System.Text.RegularExpressions;
+
+namespace Dmm.Core;
+
+public sealed partial class Workspace
+{
+    private const string LauncherUpdateApi = "https://itsdapples.github.io/Mourningstar-Launcher/api/v1/latest.json";
+    public HttpMessageHandler? UpdateHandler { get; set; }
+
+    private sealed class LauncherReleaseInfo
+    {
+        public string Version { get; set; } = "";
+        public string Name { get; set; } = "";
+        public string Tag { get; set; } = "";
+        public string PublishedAt { get; set; } = "";
+        public string ReleaseNotes { get; set; } = "";
+        public string ReleaseNotesUrl { get; set; } = "";
+        public string ReleaseUrl { get; set; } = "";
+        public string DownloadName { get; set; } = "";
+        public long DownloadSize { get; set; }
+        public string Sha256 { get; set; } = "";
+        public string DirectUrl { get; set; } = "";
+        public string AcceleratedUrl { get; set; } = "";
+    }
+
+    private sealed class LauncherUpdateDownloadJob
+    {
+        public bool Running { get; set; }
+        public long JobId { get; set; }
+        public long Downloaded { get; set; }
+        public long Total { get; set; }
+        public string? Error { get; set; }
+        public string? ReadyPath { get; set; }
+        public string Version { get; set; } = "";
+        public string FileName { get; set; } = "";
+        public string Sha256 { get; set; } = "";
+        public string LastUrl { get; set; } = "";
+    }
+
+    private readonly object _launcherUpdateGate = new();
+    private LauncherReleaseInfo? _launcherUpdateInfo;
+    private LauncherUpdateDownloadJob _launcherUpdateDownload = new();
+    private long _launcherUpdateJobCounter;
+
+    private static string UpdateStr(JsonElement e, string name) =>
+        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? (v.GetString() ?? "") : "";
+
+    private static bool IsAllowedLauncherUpdateUrl(string? url, out Uri parsed)
+    {
+        parsed = null!;
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != "https") return false;
+        var host = uri.Host.ToLowerInvariant();
+        var allowed = host == "github.com" || host.EndsWith(".github.com", StringComparison.Ordinal)
+            || host.EndsWith(".githubusercontent.com", StringComparison.Ordinal)
+            || host == "gh-proxy.com" || host.EndsWith(".gh-proxy.com", StringComparison.Ordinal);
+        if (!allowed) return false;
+        parsed = uri;
+        return true;
+    }
+
+    private HttpClient CreateLauncherUpdateClient(TimeSpan? timeout = null)
+    {
+        HttpMessageHandler handler = UpdateHandler ?? new SocketsHttpHandler
+        {
+            UseProxy = false,
+            AutomaticDecompression = DecompressionMethods.All,
+            ConnectTimeout = TimeSpan.FromSeconds(20),
+            PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+        };
+        var client = new HttpClient(handler, disposeHandler: UpdateHandler == null)
+        {
+            Timeout = timeout ?? TimeSpan.FromSeconds(30),
+        };
+        client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", $"MourningstarLauncher/{Constants.Version}");
+        return client;
+    }
+
+    /// <summary>按 Mourningstar Launcher 更新 API（schemaVersion 1）检查最新正式版本。</summary>
+    public object CheckLauncherUpdate()
+    {
+        var current = Constants.Version;
+        try
+        {
+            using var client = CreateLauncherUpdateClient();
+            using var resp = client.GetAsync(LauncherUpdateApi).GetAwaiter().GetResult();
+            if (!resp.IsSuccessStatusCode)
+                return new { ok = false, error = $"更新服务返回 HTTP {(int)resp.StatusCode}", currentVersion = current };
+            var text = resp.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+            using var doc = JsonDocument.Parse(text);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object
+                || !root.TryGetProperty("schemaVersion", out var sv) || sv.ValueKind != JsonValueKind.Number
+                || !sv.TryGetInt32(out var schema) || schema != 1)
+                return new { ok = false, error = "更新 API 版本不受支持（需要 schemaVersion 1）", currentVersion = current };
+            var version = UpdateStr(root, "version").Trim();
+            if (!Regex.IsMatch(version, @"^\d+(\.\d+)+$"))
+                return new { ok = false, error = "更新 API 返回的版本号无效", currentVersion = current };
+            if (!string.Equals(UpdateStr(root, "platform"), "windows", StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(UpdateStr(root, "architecture"), "x64", StringComparison.OrdinalIgnoreCase))
+                return new { ok = false, error = "该更新不适用于当前平台（Windows x64）", currentVersion = current };
+            if (!root.TryGetProperty("download", out var download) || download.ValueKind != JsonValueKind.Object)
+                return new { ok = false, error = "更新响应缺少 download 信息", currentVersion = current };
+            var fileName = Path.GetFileName(UpdateStr(download, "name"));
+            if (string.IsNullOrWhiteSpace(fileName) || !fileName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                return new { ok = false, error = "更新安装包文件名无效", currentVersion = current };
+            if (!download.TryGetProperty("size", out var sizeEl) || sizeEl.ValueKind != JsonValueKind.Number || !sizeEl.TryGetInt64(out var size) || size <= 0)
+                return new { ok = false, error = "更新安装包大小无效", currentVersion = current };
+            var sha = UpdateStr(download, "sha256").Trim().ToLowerInvariant();
+            if (!Regex.IsMatch(sha, @"^[0-9a-f]{64}$"))
+                return new { ok = false, error = "更新响应缺少有效的 SHA-256", currentVersion = current };
+            var directUrl = UpdateStr(download, "directUrl");
+            var acceleratedUrl = UpdateStr(download, "acceleratedUrl");
+            if (!IsAllowedLauncherUpdateUrl(directUrl, out _))
+                return new { ok = false, error = "更新直链不在允许的 GitHub 域名下", currentVersion = current };
+            if (!string.IsNullOrWhiteSpace(acceleratedUrl) && !IsAllowedLauncherUpdateUrl(acceleratedUrl, out _))
+                acceleratedUrl = "";
+            var info = new LauncherReleaseInfo
+            {
+                Version = version,
+                Name = UpdateStr(root, "name"),
+                Tag = UpdateStr(root, "tag"),
+                PublishedAt = UpdateStr(root, "publishedAt"),
+                ReleaseNotes = UpdateStr(root, "releaseNotes"),
+                ReleaseNotesUrl = UpdateStr(root, "releaseNotesUrl"),
+                ReleaseUrl = UpdateStr(root, "releaseUrl"),
+                DownloadName = fileName,
+                DownloadSize = size,
+                Sha256 = sha,
+                DirectUrl = directUrl,
+                AcceleratedUrl = acceleratedUrl,
+            };
+            lock (_launcherUpdateGate) _launcherUpdateInfo = info;
+            var available = CompareVersions(version, current) > 0;
+            return new
+            {
+                ok = true, currentVersion = current, latestVersion = version, available,
+                name = info.Name, tag = info.Tag, channel = UpdateStr(root, "channel"), platform = "windows", architecture = "x64",
+                publishedAt = info.PublishedAt, releaseUrl = info.ReleaseUrl, releaseNotes = info.ReleaseNotes,
+                releaseNotesUrl = info.ReleaseNotesUrl, generatedAt = UpdateStr(root, "generatedAt"),
+                download = new { name = fileName, size, sha256 = sha, directUrl, acceleratedUrl },
+                checkedAt = IsoNow(),
+            };
+        }
+        catch (Exception ex) { return new { ok = false, error = "检查启动器更新失败：" + ex.Message, currentVersion = current }; }
+    }
+
+    /// <summary>开始后台下载启动器安装包；先选主线路，失败自动回退另一线路，完成后校验大小与 SHA-256。</summary>
+    public object StartLauncherUpdateDownload(bool accelerated = false)
+    {
+        LauncherReleaseInfo info;
+        LauncherUpdateDownloadJob job;
+        lock (_launcherUpdateGate)
+        {
+            if (_launcherUpdateDownload.Running)
+                return new { ok = true, started = false, running = true, jobId = _launcherUpdateDownload.JobId, version = _launcherUpdateDownload.Version };
+            if (_launcherUpdateInfo == null)
+                return new { ok = false, error = "请先检查启动器更新" };
+            info = _launcherUpdateInfo;
+            job = new LauncherUpdateDownloadJob
+            {
+                Running = true, JobId = ++_launcherUpdateJobCounter, Total = info.DownloadSize,
+                Version = info.Version, FileName = info.DownloadName, Sha256 = info.Sha256,
+            };
+            _launcherUpdateDownload = job;
+        }
+        var primary = accelerated && !string.IsNullOrWhiteSpace(info.AcceleratedUrl) ? info.AcceleratedUrl : info.DirectUrl;
+        var fallback = accelerated ? info.DirectUrl : info.AcceleratedUrl;
+        _ = Task.Run(() => DownloadLauncherUpdate(info, primary, fallback));
+        return new { ok = true, started = true, running = true, jobId = job.JobId, version = info.Version, fileName = info.DownloadName };
+    }
+
+    private void DownloadLauncherUpdate(LauncherReleaseInfo info, string primaryUrl, string fallbackUrl)
+    {
+        var job = _launcherUpdateDownload;
+        try
+        {
+            var dir = Path.Combine(Paths.DataDir, "updates");
+            Directory.CreateDirectory(dir);
+            var finalPath = Path.Combine(dir, info.DownloadName);
+            if (File.Exists(finalPath) && new FileInfo(finalPath).Length == info.DownloadSize && ComputeFileSha256(finalPath).Equals(info.Sha256, StringComparison.OrdinalIgnoreCase))
+            {
+                lock (_launcherUpdateGate) { job.Running = false; job.ReadyPath = finalPath; job.Downloaded = info.DownloadSize; }
+                return;
+            }
+            var tmp = finalPath + ".part";
+            Exception? lastError = null;
+            var urls = new[] { primaryUrl, fallbackUrl }.Where(u => !string.IsNullOrWhiteSpace(u)).Distinct(StringComparer.OrdinalIgnoreCase);
+            foreach (var url in urls)
+            {
+                try
+                {
+                    if (!IsAllowedLauncherUpdateUrl(url, out _)) throw new IOException("下载地址不在允许的域名下");
+                    try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+                    using (var client = CreateLauncherUpdateClient(TimeSpan.FromMinutes(30)))
+                    using (var resp = client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult())
+                    {
+                        if (!resp.IsSuccessStatusCode) throw new IOException($"HTTP {(int)resp.StatusCode}");
+                        var total = resp.Content.Headers.ContentLength ?? info.DownloadSize;
+                        lock (_launcherUpdateGate) { job.Total = total > 0 ? total : info.DownloadSize; job.Downloaded = 0; job.LastUrl = url; job.Error = null; }
+                        using var src = resp.Content.ReadAsStream();
+                        using var dst = File.Create(tmp);
+                        var buffer = new byte[81920];
+                        long done = 0;
+                        int read;
+                        while ((read = src.Read(buffer, 0, buffer.Length)) > 0)
+                        {
+                            dst.Write(buffer, 0, read);
+                            done += read;
+                            lock (_launcherUpdateGate) job.Downloaded = done;
+                        }
+                        dst.Flush();
+                        if (done != info.DownloadSize) throw new IOException($"文件大小不符（下载 {done}，期望 {info.DownloadSize}）");
+                    }
+                    var actualSha = ComputeFileSha256(tmp);
+                    if (!actualSha.Equals(info.Sha256, StringComparison.OrdinalIgnoreCase))
+                    {
+                        try { File.Delete(tmp); } catch { }
+                        throw new IOException("SHA-256 校验失败，已删除下载文件");
+                    }
+                    if (File.Exists(finalPath)) File.Delete(finalPath);
+                    File.Move(tmp, finalPath);
+                    lock (_launcherUpdateGate)
+                    {
+                        job.Running = false; job.ReadyPath = finalPath; job.Downloaded = info.DownloadSize;
+                        job.Sha256 = actualSha; job.Error = null;
+                    }
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    lastError = ex;
+                    try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+                }
+            }
+            lock (_launcherUpdateGate) { job.Running = false; job.Error = lastError?.Message ?? "下载失败"; }
+        }
+        catch (Exception ex) { lock (_launcherUpdateGate) { job.Running = false; job.Error = ex.Message; } }
+    }
+
+    private static string ComputeFileSha256(string path)
+    {
+        using var stream = File.OpenRead(path);
+        return Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
+    }
+
+    public object GetLauncherUpdateDownloadStatus()
+    {
+        lock (_launcherUpdateGate)
+        {
+            var job = _launcherUpdateDownload;
+            var percent = job.Total > 0 ? (int)Math.Clamp(job.Downloaded * 100 / job.Total, 0, 100) : 0;
+            return new
+            {
+                ok = true, jobId = job.JobId, running = job.Running, downloaded = job.Downloaded, total = job.Total, percent,
+                ready = !job.Running && !string.IsNullOrWhiteSpace(job.ReadyPath) && File.Exists(job.ReadyPath),
+                readyPath = job.ReadyPath ?? "", version = job.Version, fileName = job.FileName, sha256 = job.Sha256,
+                error = job.Error ?? "", lastUrl = job.LastUrl,
+            };
+        }
+    }
+
+    /// <summary>启动已下载并校验通过的官方安装程序。安装程序会接管后续更新。</summary>
+    public object InstallLauncherUpdate()
+    {
+        string? path;
+        lock (_launcherUpdateGate)
+        {
+            if (_launcherUpdateDownload.Running) return new { ok = false, error = "更新仍在下载中" };
+            path = _launcherUpdateDownload.ReadyPath;
+        }
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return new { ok = false, error = "没有已下载并校验通过的更新安装包" };
+        var updatesDir = Path.GetFullPath(Path.Combine(Paths.DataDir, "updates")) + Path.DirectorySeparatorChar;
+        var fullPath = Path.GetFullPath(path);
+        if (!fullPath.StartsWith(updatesDir, StringComparison.OrdinalIgnoreCase) || !fullPath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            return new { ok = false, error = "更新安装包路径无效" };
+        try
+        {
+            var psi = new ProcessStartInfo(fullPath)
+            {
+                WorkingDirectory = Path.GetDirectoryName(fullPath)!,
+                UseShellExecute = true,
+            };
+            Process.Start(psi);
+            return new { ok = true, message = "更新安装程序已启动，请按提示完成安装；如提示启动器正在运行，请先退出启动器。", path = fullPath };
+        }
+        catch (Exception ex) { return new { ok = false, error = "启动更新安装程序失败：" + ex.Message }; }
+    }
+}

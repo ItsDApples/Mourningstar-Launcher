@@ -122,6 +122,14 @@ The import dialog separates **Load Order** and **Mods Folder** into two independ
   - **Useful Docs & Links**: cards linking to original external documents. Only links, titles and short descriptions are stored locally; full content is never reposted. The first entry links to the Darktide error-code collection and solutions on Bilibili (`https://www.bilibili.com/opus/956608909234143235`).
   - **Handy Tools**: **Launch via Original Launcher** calls `launcher\Launcher.exe` from the game directory instead of `binaries\Darktide.exe`, intended to fix the UI switching to English after some game updates. Confirm the language inside the official launcher.
 
+## Launcher Auto-Update
+
+- Uses the project's static update API: `https://itsdapples.github.io/Mourningstar-Launcher/api/v1/latest.json` (`schemaVersion: 1`).
+- Checks automatically at launcher startup and every 6 hours, plus a manual **Check for Updates** button under Settings → About.
+- Shows the new version, release notes and published time; downloading uses the direct GitHub release URL by default, with an optional accelerated mirror and automatic fallback.
+- Download progress is shown in the global top progress bar; the installer size and SHA-256 are verified before the user is asked to launch it.
+- Temporary failure keeps the current version and does not downgrade; the downloaded installer is stored under `<DataDir>/updates/`.
+
 ## Data & Directories
 
 | Path under `%APPDATA%\com.itsdapples.mourningstar\` | Contents |

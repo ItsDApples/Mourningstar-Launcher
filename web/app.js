@@ -151,6 +151,9 @@
     modUpdatesChecking: false,
     modUpdateUnmatched: [],
     modUpdateFailed: [],
+    launcherUpdate: null,
+    launcherUpdateDownload: null,
+    launcherUpdateChecking: false,
     autoCheckStarted: false,
     storageInfo: null,
     devMode: false,
@@ -414,6 +417,7 @@
     $('btnKill').title = s.gameRunning ? '强制终止 Darktide.exe 进程树（未保存进度会丢失）' : '游戏未在运行';
     $('aboutVersion').textContent = `v${s.version} · ${s.app || '哀星启动器'}`;
     $('aboutEngine').textContent = s.engine || 'Tauri 2 + C#/.NET 8';
+    renderLauncherUpdateUi();
     $('dataDirText').textContent = s.dataDir || '—';
     $('dataDirText').title = s.dataDir || '';
     renderDmfBanner();
@@ -941,6 +945,120 @@
     });
     document.querySelectorAll('.settings-page').forEach((p) => p.classList.toggle('active', p.dataset.settingsPage === tab));
     if (tab === 'cleanup') loadStorageInfo();
+  }
+  const promptedLauncherUpdates = new Set();
+  function renderLauncherUpdateUi() {
+    const statusEl = $('launcherUpdateStatus'); if (!statusEl) return;
+    const info = state.launcherUpdate; const dl = state.launcherUpdateDownload;
+    const busy = !!(dl && dl.running) || state.launcherUpdateChecking;
+    let text = '尚未检查更新';
+    if (state.launcherUpdateChecking) text = '正在检查启动器更新…';
+    else if (info) {
+      if (!info.ok) text = '检查失败：' + (info.error || '请稍后重试');
+      else if (info.available) text = `发现新版本 v${info.latestVersion}（当前 v${info.currentVersion}）`;
+      else if (info.latestVersion) text = `已是最新版本（v${info.currentVersion || info.latestVersion}）`;
+    }
+    if (dl) {
+      if (dl.running) text = `正在下载启动器更新 v${dl.version || ''}… ${dl.percent || 0}%`;
+      else if (dl.error) text = '下载失败：' + dl.error;
+      else if (dl.ready) text = `更新 v${dl.version || ''} 已下载并通过 SHA-256 校验，可安装`;
+    }
+    statusEl.textContent = text;
+    const available = !!(info && info.ok && info.available);
+    const ready = !!(dl && dl.ready);
+    const btnCheck = $('btnCheckLauncherUpdate');
+    if (btnCheck) { btnCheck.disabled = busy; btnCheck.classList.toggle('hidden', busy || ready); }
+    const btnDirect = $('btnLauncherUpdateDirect');
+    if (btnDirect) btnDirect.classList.toggle('hidden', !(available && !ready && !busy));
+    const btnAccel = $('btnLauncherUpdateAccel');
+    if (btnAccel) btnAccel.classList.toggle('hidden', !(available && !ready && !busy && info.download && info.download.acceleratedUrl));
+    const btnInstall = $('btnInstallLauncherUpdate');
+    if (btnInstall) btnInstall.classList.toggle('hidden', !(ready && !busy));
+  }
+  function openLauncherUpdateDialog(info) {
+    const root = $('modalRoot');
+    const notes = plainText(info.releaseNotes || '').trim();
+    root.innerHTML = `<div class="modal-box launcher-update-modal">
+      <h3>发现启动器新版本 v${esc(info.latestVersion || '')}</h3>
+      <div class="lu-versions"><span class="ver-chip">当前 v${esc(info.currentVersion || '')}</span><span class="update-arrow">→</span><span class="ver-chip new">最新 v${esc(info.latestVersion || '')}</span>${info.publishedAt ? `<span class="lm">发布于 ${esc(fmtTime(info.publishedAt))}</span>` : ''}</div>
+      <div class="lu-notes">${esc(notes || '该版本没有提供更新说明。')}</div>
+      <div class="modal-actions">
+        <button class="btn" id="luLater">稍后</button>
+        ${info.download && info.download.acceleratedUrl ? '<button class="btn" id="luAccel" title="使用第三方公益代理，失败自动回退官方直链">加速下载</button>' : ''}
+        <button class="btn primary" id="luDirect">直接下载并更新</button>
+      </div>
+    </div>`;
+    root.classList.remove('hidden');
+    const close = () => { root.classList.add('hidden'); root.innerHTML = ''; document.removeEventListener('keydown', onKey); };
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', onKey);
+    $('luLater').onclick = close;
+    $('luDirect').onclick = () => { close(); startLauncherUpdateDownload(false); };
+    if ($('luAccel')) $('luAccel').onclick = () => { close(); startLauncherUpdateDownload(true); };
+    root.onclick = (e) => { if (e.target === root) close(); };
+  }
+  async function checkLauncherUpdate(manual = false) {
+    if (state.launcherUpdateChecking) return;
+    state.launcherUpdateChecking = true;
+    renderLauncherUpdateUi();
+    let r;
+    try { r = await rpc('launcher_update_check'); state.launcherUpdate = r; }
+    catch (e) { r = { ok: false, error: (e && e.message) ? e.message : String(e), currentVersion: state.status ? state.status.version : '' }; state.launcherUpdate = r; }
+    finally { state.launcherUpdateChecking = false; renderLauncherUpdateUi(); }
+    if (manual) {
+      if (r && r.ok) {
+        if (r.available) toast(`发现启动器新版本 v${r.latestVersion}`, 'ok');
+        else toast(`启动器已是最新版本 v${r.currentVersion}`, 'ok');
+      } else toast((r && r.error) || '检查启动器更新失败', 'err');
+    }
+    if (r && r.ok && r.available && r.latestVersion && !promptedLauncherUpdates.has(r.latestVersion)) {
+      promptedLauncherUpdates.add(r.latestVersion);
+      openLauncherUpdateDialog(r);
+    }
+  }
+  async function installLauncherUpdate() {
+    try {
+      const r = await rpc('launcher_update_install');
+      toast(r && r.ok ? (r.message || '更新安装程序已启动') : ((r && r.error) || '启动更新安装程序失败'), r && r.ok ? 'ok' : 'err');
+    } catch (e) { showErr(e); }
+  }
+  async function startLauncherUpdateDownload(accelerated = false) {
+    if (state.launcherUpdateDownload && state.launcherUpdateDownload.running) { toast('正在下载启动器更新…'); return; }
+    const info = state.launcherUpdate;
+    if (!info || !info.ok || !info.available) { toast('请先检查更新', 'err'); return; }
+    beginActivity('launcher-update', `正在准备下载启动器更新 v${info.latestVersion}…`);
+    let ended = false;
+    const end = () => { if (!ended) { ended = true; endActivity('launcher-update'); } };
+    try {
+      const started = await rpc('launcher_update_download_start', { accelerated: !!accelerated });
+      if (!started || !started.ok) throw new Error((started && started.error) || '无法开始下载更新');
+      state.launcherUpdateDownload = { running: true, percent: 0, version: started.version || info.latestVersion, fileName: started.fileName || '' };
+      renderLauncherUpdateUi();
+      let st = null;
+      for (let i = 0; i < 7200; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        st = await rpc('launcher_update_download_status');
+        if (!st || !st.ok) throw new Error((st && st.error) || '读取下载进度失败');
+        state.launcherUpdateDownload = st;
+        renderLauncherUpdateUi();
+        updateActivity('launcher-update', `正在下载启动器更新 v${st.version || info.latestVersion}… ${st.percent || 0}%`);
+        if (!st.running) break;
+      }
+      if (!st) throw new Error('读取下载进度失败');
+      if (st.error) throw new Error(st.error);
+      if (!st.ready) throw new Error('启动器更新下载未完成');
+      end();
+      const install = await modal({
+        title: '启动器更新已下载',
+        text: `${info.name || ('新版本 v' + info.latestVersion)} 安装包已通过 SHA-256 校验。\n\n是否立即启动安装程序？如安装程序提示启动器正在运行，请先退出启动器，安装完成后重新打开新版。`,
+        okText: '立即安装',
+      });
+      if (install) await installLauncherUpdate();
+    } catch (e) {
+      state.launcherUpdateDownload = { ...(state.launcherUpdateDownload || {}), running: false, error: (e && e.message) ? e.message : String(e) };
+      renderLauncherUpdateUi();
+      showErr(e);
+    } finally { end(); }
   }
   function renderSettings() {
     const s = state.status; if (!s) return;
@@ -1798,6 +1916,10 @@
     $('btnOpenExports').onclick = () => rpc('open_folder', { which: 'exports' }).catch(showErr);
     $('btnOpenRepo').onclick = () => rpc('open_url', { url: 'https://github.com/ItsDApples/Mourningstar-Launcher' }).catch(showErr);
     $('btnOpenUpstream').onclick = () => rpc('open_url', { url: 'https://github.com/CiJhuiDi/DarktideModManager' }).catch(showErr);
+    $('btnCheckLauncherUpdate').onclick = () => checkLauncherUpdate(true);
+    $('btnLauncherUpdateDirect').onclick = () => startLauncherUpdateDownload(false);
+    $('btnLauncherUpdateAccel').onclick = () => startLauncherUpdateDownload(true);
+    $('btnInstallLauncherUpdate').onclick = installLauncherUpdate;
 
     // Nexus Mods 搜索 / 下载 / 自动更新
     $('btnNexusLogin').onclick = () => { state.nexusEditKey = true; renderNexusHeader(); const input = $('nexusApiKeyInput'); if (input) input.focus(); };
@@ -1849,6 +1971,8 @@
     }
     setInterval(refreshStatusOnly, 5000);
     nexusAutoTick(true);
+    setTimeout(() => checkLauncherUpdate(false), 2200);
+    setInterval(() => checkLauncherUpdate(false), 6 * 60 * 60 * 1000);
     storageAutoCleanupTick();
     setInterval(storageAutoCleanupTick, 60 * 60 * 1000);
   }

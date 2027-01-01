@@ -1,4 +1,6 @@
 using System.IO.Compression;
+using System.Net;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Dmm.Core;
@@ -577,5 +579,68 @@ public sealed class WorkspaceTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(_game, "mods", "Epsilon"))); // 文件夹保留原有，不复制 Epsilon
         Assert.True(Directory.Exists(Path.Combine(_game, "mods", "Alpha")));
         Assert.Contains("Epsilon", res); // warnings 提到清单新增的 Epsilon 未安装
+    }
+
+    [Fact]
+    public async Task LauncherUpdate_CheckAndDownload_ValidatesSchemaShaAndSize()
+    {
+        var bytes = Encoding.UTF8.GetBytes("fake-mourningstar-installer");
+        var sha = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+        var api = JsonDefaults.ToJson(new
+        {
+            schemaVersion = 1,
+            version = "9.9.9",
+            tag = "v9.9.9",
+            name = "Mourningstar Launcher v9.9.9",
+            channel = "stable",
+            platform = "windows",
+            architecture = "x64",
+            publishedAt = "2027-01-01T00:00:00Z",
+            releaseUrl = "https://github.com/ItsDApples/Mourningstar-Launcher/releases/tag/v9.9.9",
+            releaseNotes = "Test release notes",
+            releaseNotesUrl = "https://example.test/releases",
+            generatedAt = "2027-01-01T00:00:00Z",
+            download = new
+            {
+                name = "Mourningstar_v9.9.9_x64-setup.exe",
+                size = bytes.Length,
+                sha256 = sha,
+                directUrl = "https://github.com/ItsDApples/Mourningstar-Launcher/releases/download/v9.9.9/Mourningstar_v9.9.9_x64-setup.exe",
+                acceleratedUrl = "https://gh-proxy.com/https://github.com/ItsDApples/Mourningstar-Launcher/releases/download/v9.9.9/Mourningstar_v9.9.9_x64-setup.exe",
+            },
+        });
+        _ws.UpdateHandler = new FakeLauncherUpdateHandler(api, bytes);
+        var checkedJson = JsonDefaults.ToJson(_ws.CheckLauncherUpdate());
+        Assert.Contains("\"ok\": true", checkedJson);
+        Assert.Contains("\"available\": true", checkedJson);
+        Assert.Contains("\"latestVersion\": \"9.9.9\"", checkedJson);
+        var started = JsonDefaults.ToJson(_ws.StartLauncherUpdateDownload(false));
+        Assert.Contains("\"started\": true", started);
+        string statusJson = "";
+        for (var i = 0; i < 100; i++)
+        {
+            await Task.Delay(20);
+            statusJson = JsonDefaults.ToJson(_ws.GetLauncherUpdateDownloadStatus());
+            if (statusJson.Contains("\"running\": false")) break;
+        }
+        Assert.Contains("\"running\": false", statusJson);
+        Assert.Contains("\"ready\": true", statusJson);
+        Assert.Contains("\"error\": \"\"", statusJson);
+        Assert.Contains("\"sha256\": \"" + sha + "\"", statusJson);
+        Assert.True(File.Exists(Path.Combine(_data, "updates", "Mourningstar_v9.9.9_x64-setup.exe")));
+    }
+
+    private sealed class FakeLauncherUpdateHandler : HttpMessageHandler
+    {
+        private readonly string _api;
+        private readonly byte[] _bytes;
+        public FakeLauncherUpdateHandler(string api, byte[] bytes) { _api = api; _bytes = bytes; }
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var url = request.RequestUri!.ToString();
+            if (url.EndsWith("/api/v1/latest.json", StringComparison.OrdinalIgnoreCase))
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(_api, Encoding.UTF8, "application/json") });
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(_bytes) });
+        }
     }
 }

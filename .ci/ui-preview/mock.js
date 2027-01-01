@@ -107,6 +107,14 @@
     if (method === 'nexus_clear_key') { previewLoggedIn = false; return { ok: true }; }
     if (method === 'nexus_take_nxm_links') return [];
     if (method === 'launch_official_launcher') return { ok: true, message: '已通过游戏原版启动器启动，请在启动器中确认语言设置…', pid: 4242 };
+    if (method === 'launcher_update_check') return {
+      ok: true, currentVersion: status.version, latestVersion: status.version, available: false,
+      name: `Mourningstar Launcher v${status.version}`, tag: `v${status.version}`,
+      platform: 'windows', architecture: 'x64', channel: 'stable',
+      publishedAt: '2027-01-01T00:00:00Z', releaseNotes: '', releaseNotesUrl: '', releaseUrl: '',
+      download: { name: `Mourningstar_v${status.version}_x64-setup.exe`, size: 7571402, sha256: '0'.repeat(64), directUrl: 'https://github.com/ItsDApples/Mourningstar-Launcher/releases/download/v1.0.2/Mourningstar_v1.0.2_x64-setup.exe', acceleratedUrl: 'https://gh-proxy.com/https://github.com/ItsDApples/Mourningstar-Launcher/releases/download/v1.0.2/Mourningstar_v1.0.2_x64-setup.exe' },
+      checkedAt: '2027-01-01T00:00:00Z',
+    };
     if (method === 'export_diagnostics') {
       await new Promise((resolve) => setTimeout(resolve, 700));
       return { ok: true, name: 'Mourningstar_diagnostics_20270101_170000.zip', path: 'C:\\Users\\Player\\AppData\\Roaming\\com.itsdapples.mourningstar\\exports\\Mourningstar_diagnostics_20270101_170000.zip' };
