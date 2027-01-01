@@ -155,6 +155,8 @@ internal static class Program
         "nexus_search" => ws.NexusSearch(Str(p, "term"), Str(p, "sort", "downloads"), Str(p, "direction", "DESC"), Int(p, "offset", 0), Int(p, "count", 24), BoolOpt(p, "excludeAdult")),
         "nexus_get_mod" => ws.NexusGetMod(Int(p, "modId", 0)),
         "nexus_install_mod" => ws.NexusInstallMod(Int(p, "modId", 0), IntOpt(p, "fileId"), Str(p, "targetName")),
+        "nexus_prepare_browser_download" => ws.NexusPrepareBrowserDownload(Int(p, "modId", 0), IntOpt(p, "fileId"), Str(p, "targetName")),
+        "nexus_install_browser_download" => ws.NexusInstallBrowserDownload(Str(p, "token"), Str(p, "url")),
         "nexus_check_installed" => ws.NexusCheckInstalledMods(),
         "nexus_check_updates" => ws.NexusCheckUpdates(),
         "nexus_auto_update" => ws.NexusAutoUpdate(),

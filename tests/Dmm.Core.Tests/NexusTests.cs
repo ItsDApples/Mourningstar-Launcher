@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using Dmm.Core;
 using Xunit;
 
@@ -232,5 +233,29 @@ public sealed class NexusTests : IDisposable
         var state = JsonDefaults.ToJson(_ws.GetNexusState());
         Assert.Contains("\"installedName\": \"MyLocalMod\"", state);
         Assert.Contains("\"trackedCount\": 1", state);
+    }
+
+    [Fact]
+    public void BrowserPreparedDownload_UsesTokenUrlAndRejectsReplayOrForeignHost()
+    {
+        Environment.SetEnvironmentVariable("NEXUS_SESSION_COOKIE", "nexusmods_session=test-session");
+        var prep = JsonDefaults.ToJson(_ws.NexusPrepareBrowserDownload(500, null, "MyLocalMod"));
+        Assert.Contains("\"ok\": true", prep);
+        Assert.Contains("\"gameId\": \"42\"", prep);
+        using var pdoc = JsonDocument.Parse(prep);
+        var token = pdoc.RootElement.GetProperty("token").GetString();
+        Assert.False(string.IsNullOrWhiteSpace(token));
+        var bad = JsonDefaults.ToJson(_ws.NexusInstallBrowserDownload(token!, "https://evil.example.test/file.zip"));
+        Assert.Contains("\"ok\": false", bad);
+        // token 一次性：域名校验失败后已消费，需重新准备
+        var prep2 = JsonDefaults.ToJson(_ws.NexusPrepareBrowserDownload(500, null, "MyLocalMod"));
+        using var pdoc2 = JsonDocument.Parse(prep2);
+        var token2 = pdoc2.RootElement.GetProperty("token").GetString();
+        var ok = JsonDefaults.ToJson(_ws.NexusInstallBrowserDownload(token2!, "https://cdn.example.test/files/TestModX-2.0.0.zip"));
+        Assert.Contains("\"ok\": true", ok);
+        Assert.Contains("\"installedName\": \"MyLocalMod\"", ok);
+        var replay = JsonDefaults.ToJson(_ws.NexusInstallBrowserDownload(token2!, "https://cdn.example.test/files/TestModX-2.0.0.zip"));
+        Assert.Contains("\"ok\": false", replay);
+        Assert.Contains("下载会话已失效", replay);
     }
 }

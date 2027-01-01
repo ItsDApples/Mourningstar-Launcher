@@ -22,7 +22,8 @@ fn main() {
             pick_folder,
             nexus::nexus_login,
             nexus::nexus_read_cookie,
-            nexus::nexus_close_login
+            nexus::nexus_close_login,
+            nexus::nexus_browser_download_url
         ])
         .run(tauri::generate_context!())
         .expect("error while running Darktide Mod Manager");

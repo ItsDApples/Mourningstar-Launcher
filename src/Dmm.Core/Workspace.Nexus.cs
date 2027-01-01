@@ -16,6 +16,25 @@ public sealed partial class Workspace
     private string? _nexusGameIdCache;
     private readonly object _sharedNexusClientLock = new();
     private HttpClient? _sharedNexusClient;
+    private readonly object _pendingNexusDownloadsLock = new();
+    private readonly Dictionary<string, NexusDownloadPlan> _pendingNexusDownloads = new();
+
+    private const string BrowserUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0";
+
+    private sealed class NexusDownloadPlan
+    {
+        public int ModId { get; set; }
+        public int FileId { get; set; }
+        public string FileName { get; set; } = "";
+        public string FileVersion { get; set; } = "";
+        public string ModName { get; set; } = "";
+        public string Version { get; set; } = "";
+        public string Author { get; set; } = "";
+        public string Summary { get; set; } = "";
+        public string Picture { get; set; } = "";
+        public string PageUrl { get; set; } = "";
+        public string? TargetName { get; set; }
+    }
 
     /// <summary>测试时可注入假 HttpMessageHandler；生产环境为 null，使用系统默认网络。</summary>
     public HttpMessageHandler? NexusHandler { get; set; }
@@ -569,19 +588,19 @@ query ModDetail($modId: ID!, $gameId: ID!) {
         catch (Exception ex) { error = "网页会话直链失败：" + ex.Message; return false; }
     }
 
-    public object NexusInstallMod(int modId, int? fileId = null, string? targetName = null)
+    private bool TryBuildNexusDownloadPlan(int modId, int? fileId, string? targetName, out NexusDownloadPlan plan, out string error)
     {
-        if (!GameDirValid) return new { ok = false, error = "请先设置正确的游戏目录" };
-        if (IsGameRunning()) return new { ok = false, error = "游戏运行中，mod 写操作已锁定；请先关闭游戏" };
-        if (!TryFetchNexusDetail(modId, out var mod, out var files, out var error, out var needKey))
-            return new { ok = false, error, needKey };
-        var modName = NexusStr(mod, "name");
-        var version = NexusStr(mod, "version");
-        var author = NexusStr(mod, "author");
-        var summary = NexusStr(mod, "summary");
-        var picture = NexusStr(mod, "pictureUrl");
-        var pageUrl = $"{NexusWebBase}/{NexusDomain}/mods/{modId}";
-        if (files.ValueKind != JsonValueKind.Array) return new { ok = false, error = "该模组没有可下载的文件" };
+        plan = new NexusDownloadPlan();
+        if (!TryFetchNexusDetail(modId, out var mod, out var files, out error, out _)) return false;
+        plan.ModId = modId;
+        plan.ModName = NexusStr(mod, "name");
+        plan.Version = NexusStr(mod, "version");
+        plan.Author = NexusStr(mod, "author");
+        plan.Summary = NexusStr(mod, "summary");
+        plan.Picture = NexusStr(mod, "pictureUrl");
+        plan.PageUrl = $"{NexusWebBase}/{NexusDomain}/mods/{modId}";
+        plan.TargetName = string.IsNullOrWhiteSpace(targetName) ? null : targetName.Trim();
+        if (files.ValueKind != JsonValueKind.Array) { error = "该模组没有可下载的文件"; return false; }
         var candidates = new List<(int FileId, string Name, string Version, string Category, long Size)>();
         foreach (var f in files.EnumerateArray())
         {
@@ -595,44 +614,113 @@ query ModDetail($modId: ID!, $gameId: ID!) {
             if (fileId.HasValue && fid != fileId.Value) continue;
             candidates.Add((fid, name, NexusStr(f, "version"), category, NexusLong(f, "sizeInBytes")));
         }
-        if (candidates.Count == 0) return new { ok = false, error = fileId.HasValue ? "找不到指定的文件，或该文件已归档" : "该模组没有可下载的主文件" };
+        if (candidates.Count == 0) { error = fileId.HasValue ? "找不到指定的文件，或该文件已归档" : "该模组没有可下载的主文件"; return false; }
         var chosen = candidates.Where(c => c.Category == "MAIN").OrderByDescending(c => c.FileId).FirstOrDefault();
         if (chosen.FileId == 0) chosen = candidates.OrderByDescending(c => c.FileId).First();
-        var (chosenId, chosenName, chosenVersion, _, _) = chosen;
+        plan.FileId = chosen.FileId;
+        plan.FileName = chosen.Name;
+        plan.FileVersion = chosen.Version;
+        error = "";
+        return true;
+    }
 
+    /// <summary>通过后端 HTTP 会话直链下载（旧路径，保留给单元测试/高级调用；界面使用应用内 WebView 获取直链）。</summary>
+    public object NexusInstallMod(int modId, int? fileId = null, string? targetName = null)
+    {
+        if (!GameDirValid) return new { ok = false, error = "请先设置正确的游戏目录" };
+        if (IsGameRunning()) return new { ok = false, error = "游戏运行中，Mod 写操作已锁定；请先关闭游戏" };
+        if (!TryBuildNexusDownloadPlan(modId, fileId, targetName, out var plan, out var error))
+            return new { ok = false, error };
         var (sessionCookie, _) = GetNexusCookieInfo();
         if (sessionCookie == null) return new
         {
-            ok = false, needLogin = true, requiresManual = true, pageUrl = pageUrl + "?tab=files", modId, fileId = chosenId,
+            ok = false, needLogin = true, requiresManual = true, pageUrl = plan.PageUrl + "?tab=files", modId, fileId = plan.FileId,
             error = "请先点击「登录 Nexus Mods」在应用内完成网页登录；也可以直接在浏览器下载。",
         };
         try
         {
             using var client = CreateNexusClient(TimeSpan.FromMinutes(15));
-            // 只使用应用内网页登录得到的会话 Cookie 走网页直链（与 Edge「Nexus Mods 直链工具」扩展相同流程）
-            if (!TryGetWebSessionDownloadUrl(client, modId, chosenId, sessionCookie, out var uri, out var webError, out _))
-            {
+            if (!TryGetWebSessionDownloadUrl(client, plan.ModId, plan.FileId, sessionCookie, out var uri, out var webError, out _))
                 return new
                 {
-                    ok = false, requiresManual = true, webSessionConfigured = true, pageUrl = pageUrl + "?tab=files", modId, fileId = chosenId,
+                    ok = false, requiresManual = true, webSessionConfigured = true, pageUrl = plan.PageUrl + "?tab=files", modId, fileId = plan.FileId,
                     error = "网页会话直链失败：" + webError + "。会话可能已过期，请重新点击「重新登录」；也可以打开网页手动下载。",
                 };
-            }
+            return CompleteNexusDownload(plan, uri);
+        }
+        catch (Exception ex) { return new { ok = false, error = "Nexus 下载/安装失败：" + ex.Message }; }
+    }
+
+    /// <summary>
+    /// 第一步（界面下载/更新）：解析目标文件并生成一次性 token。
+    /// 随后由前端调用 Tauri 的 nexus_browser_download_url，在应用自己的 WebView2 页面上下文（真实浏览器 UA/Cookie/Cloudflare 校验）中调用 GenerateDownloadUrl。
+    /// </summary>
+    public object NexusPrepareBrowserDownload(int modId, int? fileId, string? targetName)
+    {
+        if (!GameDirValid) return new { ok = false, error = "请先设置正确的游戏目录" };
+        if (IsGameRunning()) return new { ok = false, error = "游戏运行中，Mod 写操作已锁定；请先关闭游戏" };
+        if (!TryBuildNexusDownloadPlan(modId, fileId, targetName, out var plan, out var error))
+            return new { ok = false, error };
+        var (sessionCookie, _) = GetNexusCookieInfo();
+        if (sessionCookie == null) return new
+        {
+            ok = false, needLogin = true, requiresManual = true, pageUrl = plan.PageUrl + "?tab=files", modId, fileId = plan.FileId,
+            error = "请先点击「登录 Nexus Mods」在应用内完成网页登录。",
+        };
+        if (!TryGetNexusGameId(out var gameId, out var gerr, out _))
+            return new { ok = false, error = gerr };
+        var token = Guid.NewGuid().ToString("N");
+        lock (_pendingNexusDownloadsLock)
+        {
+            if (_pendingNexusDownloads.Count > 32)
+                foreach (var oldKey in _pendingNexusDownloads.Keys.Take(_pendingNexusDownloads.Count - 16).ToList()) _pendingNexusDownloads.Remove(oldKey);
+            _pendingNexusDownloads[token] = plan;
+        }
+        return new
+        {
+            ok = true, token, modId = plan.ModId, fileId = plan.FileId, gameId, pageUrl = plan.PageUrl + "?tab=files",
+            modName = plan.ModName, version = plan.Version, fileName = plan.FileName,
+        };
+    }
+
+    /// <summary>第二步：接收 WebView2 浏览器上下文取得的直链，流式下载到 downloads 并导入/更新跟踪。</summary>
+    public object NexusInstallBrowserDownload(string token, string downloadUrl)
+    {
+        NexusDownloadPlan? plan;
+        lock (_pendingNexusDownloadsLock)
+        {
+            if (!_pendingNexusDownloads.TryGetValue(token ?? "", out plan)) plan = null;
+            else _pendingNexusDownloads.Remove(token);
+        }
+        if (plan == null) return new { ok = false, error = "Nexus 下载会话已失效，请重新点击下载" };
+        if (!GameDirValid) return new { ok = false, error = "请先设置正确的游戏目录" };
+        if (IsGameRunning()) return new { ok = false, error = "游戏运行中，Mod 写操作已锁定；请先关闭游戏" };
+        if (!IsAllowedNexusDownloadUri(downloadUrl, out _))
+            return new { ok = false, error = "Nexus 返回的下载地址不在允许的 Nexus 域名下" };
+        return CompleteNexusDownload(plan, downloadUrl);
+    }
+
+    private object CompleteNexusDownload(NexusDownloadPlan plan, string uri)
+    {
+        try
+        {
             Directory.CreateDirectory(NexusDownloadsDir);
             var ext = Path.GetExtension(Uri.UnescapeDataString(new Uri(uri).AbsolutePath));
-            if (string.IsNullOrWhiteSpace(ext) || ext.Length > 8) ext = Path.GetExtension(chosenName);
+            if (string.IsNullOrWhiteSpace(ext) || ext.Length > 8) ext = Path.GetExtension(plan.FileName);
             if (ext is not (".zip" or ".7z" or ".rar" or ".tar" or ".gz" or ".tgz")) ext = ".zip";
-            var diskName = $"{SafeFileName(modName)}-{chosenId}{ext}";
+            var diskName = $"{SafeFileName(plan.ModName)}-{plan.FileId}{ext}";
             var diskPath = Path.Combine(NexusDownloadsDir, diskName);
             var tmpPath = diskPath + ".part";
-            using var dlReq = new HttpRequestMessage(HttpMethod.Get, uri);
-            dlReq.Headers.TryAddWithoutValidation("User-Agent", $"DarktideModManagerTauri/{Constants.Version} (Windows)");
-            dlReq.Headers.TryAddWithoutValidation("Cookie", sessionCookie);
-            dlReq.Headers.TryAddWithoutValidation("Referer", pageUrl + "?tab=files");
-            using var dlResp = client.SendAsync(dlReq, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult();
+            using (var client = CreateNexusClient(TimeSpan.FromMinutes(15)))
+            using (var dlReq = new HttpRequestMessage(HttpMethod.Get, uri))
             {
+                dlReq.Headers.TryAddWithoutValidation("User-Agent", BrowserUserAgent);
+                dlReq.Headers.TryAddWithoutValidation("Referer", plan.PageUrl + "?tab=files");
+                var (sessionCookie, _) = GetNexusCookieInfo();
+                if (sessionCookie != null) dlReq.Headers.TryAddWithoutValidation("Cookie", sessionCookie);
+                using var dlResp = client.SendAsync(dlReq, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult();
                 if (!dlResp.IsSuccessStatusCode)
-                    return new { ok = false, error = $"下载 CDN 返回 HTTP {(int)dlResp.StatusCode}，请稍后重试或到网页手动下载", pageUrl = pageUrl + "?tab=files" };
+                    return new { ok = false, error = $"下载 CDN 返回 HTTP {(int)dlResp.StatusCode}，请稍后重试或到网页手动下载", pageUrl = plan.PageUrl + "?tab=files" };
                 using var src = dlResp.Content.ReadAsStream();
                 using var dst = File.Create(tmpPath);
                 src.CopyTo(dst);
@@ -640,10 +728,9 @@ query ModDetail($modId: ID!, $gameId: ID!) {
             File.Move(tmpPath, diskPath, true);
             var bytes = File.ReadAllBytes(diskPath);
             var tracking = LoadNexusTracking();
-            var explicitTarget = string.IsNullOrWhiteSpace(targetName) ? null : targetName.Trim();
-            var existing = tracking.FirstOrDefault(t => t.ModId == modId)
-                ?? (explicitTarget != null ? tracking.FirstOrDefault(t => t.InstalledName.Equals(explicitTarget, StringComparison.OrdinalIgnoreCase)) : null);
-            var effectiveTarget = explicitTarget ?? existing?.InstalledName;
+            var existing = tracking.FirstOrDefault(t => t.ModId == plan.ModId)
+                ?? (plan.TargetName != null ? tracking.FirstOrDefault(t => t.InstalledName.Equals(plan.TargetName, StringComparison.OrdinalIgnoreCase)) : null);
+            var effectiveTarget = plan.TargetName ?? existing?.InstalledName;
             object importResult;
             try { importResult = ImportArchive(diskName, bytes, "merge", string.IsNullOrWhiteSpace(effectiveTarget) ? null : effectiveTarget); }
             catch (Exception ex) { return new { ok = false, error = "导入失败：" + ex.Message, downloadedFile = diskPath }; }
@@ -656,23 +743,23 @@ query ModDetail($modId: ID!, $gameId: ID!) {
                 if (!importOk) importError = ir.TryGetProperty("error", out var er) ? (er.GetString() ?? "导入失败") : "导入失败";
                 if (ir.TryGetProperty("mod", out var mm) && mm.ValueKind == JsonValueKind.String) importedMod = mm.GetString();
             }
-            if (!importOk) return new { ok = false, error = importError, downloadedFile = diskPath, modId };
-            var installedName = !string.IsNullOrWhiteSpace(effectiveTarget) ? effectiveTarget! : !string.IsNullOrWhiteSpace(importedMod) ? importedMod! : SafeFileName(modName);
+            if (!importOk) return new { ok = false, error = importError, downloadedFile = diskPath, modId = plan.ModId };
+            var installedName = !string.IsNullOrWhiteSpace(effectiveTarget) ? effectiveTarget! : !string.IsNullOrWhiteSpace(importedMod) ? importedMod! : SafeFileName(plan.ModName);
             var now = IsoNow();
             var wasUpdate = existing != null;
-            if (existing == null) { existing = new NexusTrackedMod { ModId = modId }; tracking.Add(existing); }
-            existing.ModId = modId;
-            existing.Name = modName; existing.Author = author; existing.Summary = summary; existing.PictureUrl = picture; existing.PageUrl = pageUrl;
-            existing.Version = version.Length > 0 ? version : chosenVersion;
-            existing.LatestVersion = existing.Version; existing.FileId = chosenId; existing.FileName = chosenName;
+            if (existing == null) { existing = new NexusTrackedMod { ModId = plan.ModId }; tracking.Add(existing); }
+            existing.ModId = plan.ModId;
+            existing.Name = plan.ModName; existing.Author = plan.Author; existing.Summary = plan.Summary; existing.PictureUrl = plan.Picture; existing.PageUrl = plan.PageUrl;
+            existing.Version = plan.Version.Length > 0 ? plan.Version : plan.FileVersion;
+            existing.LatestVersion = existing.Version; existing.FileId = plan.FileId; existing.FileName = plan.FileName;
             existing.InstalledName = installedName; existing.InstalledAt = now; existing.LastChecked = now; existing.UpdateAvailable = false;
             SaveNexusTracking(tracking);
             return new
             {
-                ok = true, modId, name = modName, version = existing.Version, latestVersion = existing.Version,
-                fileId = chosenId, fileName = chosenName, installedName, updated = wasUpdate, downloadedFile = diskPath,
-                sizeBytes = bytes.LongLength, downloadSource = "web-session",
-                message = $"{(wasUpdate ? "已更新" : "已安装")} {modName} {existing.Version}（通过 Nexus · 网页会话直链）",
+                ok = true, modId = plan.ModId, name = plan.ModName, version = existing.Version, latestVersion = existing.Version,
+                fileId = plan.FileId, fileName = plan.FileName, installedName, updated = wasUpdate, downloadedFile = diskPath,
+                sizeBytes = bytes.LongLength, downloadSource = "webview-session",
+                message = $"{(wasUpdate ? "已更新" : "已安装")} {plan.ModName} {existing.Version}（通过 Nexus · 应用内网页直链）",
             };
         }
         catch (Exception ex) { return new { ok = false, error = "Nexus 下载/安装失败：" + ex.Message }; }

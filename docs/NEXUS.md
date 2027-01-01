@@ -19,7 +19,10 @@
    - 点击小框/标记打开**更新弹窗**：每个更新显示当前版本 → 最新版本、作者、更新时间与摘要，默认全选；可取消勾选，点「更新所选」后逐个通过网页会话直链下载并覆盖安装到本地目录名（`targetName`），写前自动备份旧版本；也可在每个条目打开 Nexus 页面查看完整更新说明。
    - 「自动更新设置」也是弹窗：启动时自动检查、发现更新自动下载并安装（默认关闭；开启后启动检查有更新且已有登录会话时跳过询问直接更新全部）。游戏未运行且登录会话有效时才能自动安装。
    - 对没有本地版本号或 Nexus 未找到同名条目的 Mod，分别标为未知 / 未匹配，不会猜测更新。
-6. **网页会话直链**：应用以登录会话 GET `https://www.nexusmods.com/warhammer40kdarktide/mods/{id}?tab=files` 解析 `game_id`，再 POST `https://www.nexusmods.com/Core/Libs/Common/Managers/Downloads?GenerateDownloadUrl`（`fid`、`game_id`，`X-Requested-With: XMLHttpRequest`，带 Cookie 与 Referer）取得 JSON `url`，下载时携带同一会话与 Referer。与 Edge 扩展原理一致，因此普通账号也可在应用内直接下载（前提：用户自己的账号已登录且有权下载该文件、会话未过期、未触发额外验证）。Cookie 经 Windows DPAPI 加密保存，不上传、不回显；只接受 `nexusmods.com` / `nexus-cdn.com` 域名下 HTTPS 直链。若取不到直链（会话过期/要求登录/触发验证等），返回 `requiresManual: true` 与文件页地址并打开浏览器供手动下载；点「重新登录」可刷新会话。
+6. **网页会话直链（真实应用内浏览器上下文）**：仅靠后端 HttpClient 请求 Nexus 文件页会被 Cloudflare 以 HTTP 403 challenge 拦截（即使带浏览器 UA 与 Cookie）。现在下载分两步：
+   - `nexus_prepare_browser_download` 解析目标文件并生成一次性 token（`gameId` 来自公开 GraphQL，不再抓 HTML）；
+   - 前端调用 Tauri 命令 `nexus_browser_download_url`，在应用自己的隐藏 WebView2 辅助窗口里打开 Nexus Mod 文件页，用页面真实上下文执行同源 `fetch('/Core/Libs/Common/Managers/Downloads?GenerateDownloadUrl', {fid, game_id, credentials:'include', X-Requested-With:'XMLHttpRequest'})`，通过 `eval_with_callback` 读取结果；这是真实浏览器 UA/Cookie/Cloudflare 会话，能通过校验。若出现 Cloudflare 人机验证，辅助窗口会自动显示供用户点选，验证后继续，成功后自动隐藏。
+   - 取得允许域名直链后由 `nexus_install_browser_download(token, url)` 下载到 `downloads` 并导入/覆盖本地目录；token 一次有效，下载失败不会自动打开系统默认浏览器。Cookie 仍经 DPAPI 加密保存，不上传、不回显；只接受 `nexusmods.com` / `nexus-cdn.com` 域名下 HTTPS 直链。
 
 ## 安全与边界
 

@@ -30,6 +30,11 @@
       try { return await window.__TAURI__.core.invoke(method); }
       catch (e) { throw new Error(e && e.message ? e.message : String(e)); }
     }
+    if (method === 'nexus_browser_download_url' && window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke && typeof window.__DMM_INVOKE__ !== 'function') {
+      try {
+        return await window.__TAURI__.core.invoke(method, { pageUrl: params.pageUrl, gameId: params.gameId, fileId: params.fileId });
+      } catch (e) { throw new Error(e && e.message ? e.message : String(e)); }
+    }
     if (typeof window.__DMM_INVOKE__ === 'function') return window.__DMM_INVOKE__(method, params);
     if (window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke) {
       return window.__TAURI__.core.invoke('dmm_call', { method, params });
@@ -1071,6 +1076,20 @@
     root.querySelectorAll('[data-nx-file]').forEach((b) => { b.onclick = () => { const fid = Number(b.dataset.nxFile); close(); installNexusMod(modId, fid, mod.name || '', '下载并安装'); }; });
     root.onclick = (e) => { if (e.target === root) close(); };
   }
+  async function browserInstallNexusMod(modId, fileId = null, targetName = null, label = '') {
+    let plan;
+    try { plan = await rpc('nexus_prepare_browser_download', { modId, fileId: fileId == null ? null : fileId, targetName: targetName || '' }); }
+    catch (e) { return { ok: false, error: (e && e.message) ? e.message : String(e) }; }
+    if (!plan || !plan.ok) return plan || { ok: false, error: '无法准备 Nexus 下载' };
+    toast(`正在通过应用内 Nexus 页面获取 ${plan.modName || label || 'Mod'} 的下载直链…`);
+    let url;
+    try { url = await rpc('nexus_browser_download_url', { pageUrl: plan.pageUrl, gameId: plan.gameId, fileId: plan.fileId }); }
+    catch (e) { return { ok: false, error: '应用内浏览器获取 Nexus 直链失败：' + ((e && e.message) ? e.message : String(e)) }; }
+    if (!url || typeof url !== 'string') return { ok: false, error: 'Nexus 未返回下载直链' };
+    toast(`已取得直链，正在下载并安装 ${plan.modName || label || 'Mod'}…`);
+    try { return await rpc('nexus_install_browser_download', { token: plan.token, url }); }
+    catch (e) { return { ok: false, error: '下载或导入失败：' + ((e && e.message) ? e.message : String(e)) }; }
+  }
   async function installNexusMod(modId, fileId, name, actionLabel, targetName = null) {
     if (state.nexusBusy) { toast('已有 Nexus 下载任务正在进行，请稍候…'); return false; }
     const tracked = ((state.nexusState && state.nexusState.tracking) || []).some((t) => Number(t.modId) === Number(modId));
@@ -1083,19 +1102,14 @@
     state.nexusBusy = true;
     toast(`正在从 Nexus 下载 ${name || 'Mod'}…`);
     try {
-      const params = { modId, fileId: fileId == null ? null : fileId };
-      if (targetName) params.targetName = targetName;
-      const r = await rpc('nexus_install_mod', params);
+      const r = await browserInstallNexusMod(modId, fileId, targetName, name);
       if (r && r.ok) {
         toast(r.message || '安装完成', 'ok'); nextQuote();
         await refreshAll(false); await refreshNexusState();
         if (state.view === 'nexus') renderNexusResults();
         return true;
       }
-      if (r && r.requiresManual) {
-        toast(r.error || '需要手动下载', 'err');
-        if (r.pageUrl) { try { await rpc('open_url', { url: r.pageUrl }); } catch { } }
-      } else toast('下载失败：' + ((r && r.error) || '未知错误'), 'err');
+      toast('下载失败：' + ((r && r.error) || '未知错误'), 'err');
       return false;
     } catch (e) { showErr(e); return false; }
     finally { state.nexusBusy = false; }
@@ -1290,11 +1304,10 @@
         if (!u) continue;
         toast(`正在更新 ${u.nexusName || u.modName}（${i + 1}/${names.length}）：v${u.localVersion} → v${u.latestVersion}…`);
         try {
-          const r = await rpc('nexus_install_mod', { modId: u.modId, fileId: null, targetName: u.modName });
+          const r = await browserInstallNexusMod(u.modId, null, u.modName, u.nexusName || u.modName);
           if (r && r.ok) succeeded.push(u.modName);
           else {
             failed.push({ name: u.modName, error: (r && r.error) || '更新失败' });
-            if (r && r.requiresManual && r.pageUrl) { try { await rpc('open_url', { url: r.pageUrl }); } catch { } }
           }
         } catch (e) { failed.push({ name: u.modName, error: e && e.message ? e.message : String(e) }); }
       }
