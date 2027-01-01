@@ -183,4 +183,13 @@ public sealed class NexusTests : IDisposable
         Assert.Contains("网页会话直链失败", json);
         Assert.False(Directory.Exists(Path.Combine(_game, "mods", "TestModX")));
     }
+
+    [Fact]
+    public void ParseNexusHostsRelay_DetectsS302LoopbackEntries()
+    {
+        var hosts = "127.0.0.1 localhost\n127.0.0.1 api-router.nexusmods.com #S302\n127.0.0.1 files.nexus-cdn.com #S302\n";
+        Assert.Equal("127.0.0.1", Workspace.ParseNexusHostsRelay(hosts));
+        Assert.Equal("::1", Workspace.ParseNexusHostsRelay("::1 users.nexusmods.com #S302"));
+        Assert.Null(Workspace.ParseNexusHostsRelay("# 127.0.0.1 api.nexusmods.com\n1.2.3.4 api.nexusmods.com\n127.0.0.1 example.com #S302"));
+    }
 }

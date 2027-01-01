@@ -29,4 +29,4 @@
 - 下载文件名做安全化，导入沿用防 Zip Slip 校验；被替换的模组与清单均先备份。
 - Nexus 网页接口可用性由 Nexus Mods 决定；本功能需要联网，本仓库 CI 使用注入的假 HTTP handler 做离线单元测试，不访问 Nexus 账号服务。
 - 网页会话直链与 Edge 扩展同流程，直链有时效性；会话过期时点「重新登录」刷新。自动化可能受 Nexus 网站改版/风控影响；本实现不绕过登录、Premium 或任何访问控制，只自动化用户本人已登录会话的网页下载流程。
-- **网络代理**：后端 HttpClient 与登录窗口默认直连，忽略失效的系统代理（解决 `127.0.0.1:7890` 等本地代理未启动导致的「目标计算机积极拒绝」）。如所在网络必须经代理访问 Nexus，可在启动应用前设置 `DMM_NEXUS_PROXY=http://127.0.0.1:你的端口`，或 `DMM_NEXUS_USE_SYSTEM_PROXY=1` 沿用系统代理；只设置一个即可。
+- **网络代理与 hosts 中转**：后端 HttpClient 与登录窗口默认绕过系统代理（解决 `127.0.0.1:7890` 等本地代理未启动导致的「目标计算机积极拒绝」）。后端还会读取 Windows `hosts`：若发现 Nexus 域名指向回环地址（例如 SteamCommunity 302 / S302 写入的 `127.0.0.1 api-router.nexusmods.com #S302` 等条目），会显式把 TCP 连接发到该回环中转地址（端口 443），同时保留原域名的 Host 与 TLS SNI，并使用 Windows 受信任证书校验 S302 根证书。若所在网络需要 HTTP 代理而非 hosts 中转，可在启动应用前设置 `DMM_NEXUS_PROXY=http://127.0.0.1:你的端口`，或 `DMM_NEXUS_USE_SYSTEM_PROXY=1` 沿用系统代理；只设置一个即可。

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
@@ -185,9 +186,10 @@ public sealed partial class Workspace
         var (cookie, cookieSource) = GetNexusCookieInfo();
         var settings = LoadNexusSettings();
         var tracking = LoadNexusTracking();
-        return new
-        {
-            ok = true, gameDomain = NexusDomain, hasSessionCookie = cookie != null, cookieSource,
+            return new
+            {
+                ok = true, gameDomain = NexusDomain, hasSessionCookie = cookie != null, cookieSource,
+                hostsRelay = DetectNexusHostsRelay() ?? "",
             autoCheckOnStart = settings.AutoCheckOnStart, autoInstallUpdates = settings.AutoInstallUpdates,
             excludeAdult = settings.ExcludeAdult, lastCheck = settings.LastCheck, lastResult = settings.LastResult,
             trackedCount = tracking.Count, updateCount = tracking.Count(t => t.UpdateAvailable), tracking,
@@ -232,11 +234,63 @@ public sealed partial class Workspace
             {
                 handler.UseProxy = true;
             }
+            if (!handler.UseProxy)
+            {
+                // S302 / SteamCommunity 302 等加速器会把 Nexus 域名写入 hosts 指向本机中转并安装受信任根证书。
+                // 显式读取这份 hosts 中转并作为 TCP 目标（仍保留原域名 Host/SNI），避免 DNS/HttpClient 行为差异导致绕过失败。
+                var relay = DetectNexusHostsRelay();
+                if (relay != null && IPAddress.TryParse(relay, out var relayIp))
+                {
+                    handler.ConnectCallback = async (context, cancellationToken) =>
+                    {
+                        var socket = new Socket(relayIp.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+                        try
+                        {
+                            await socket.ConnectAsync(relayIp, context.DnsEndPoint.Port, cancellationToken).ConfigureAwait(false);
+                            return new NetworkStream(socket, ownsSocket: true);
+                        }
+                        catch
+                        {
+                            socket.Dispose();
+                            throw;
+                        }
+                    };
+                }
+            }
             client = new HttpClient(handler, disposeHandler: true);
         }
         client.Timeout = timeout ?? TimeSpan.FromSeconds(35);
         client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", $"DarktideModManagerTauri/{Constants.Version}");
         return client;
+    }
+
+    /// <summary>从 hosts 文本解析 Nexus 域名的本机中转地址（如 S302/SteamCommunity 302 写入的 127.0.0.1 … #S302）。</summary>
+    public static string? ParseNexusHostsRelay(string hostsText)
+    {
+        foreach (var raw in (hostsText ?? "").Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
+        {
+            var line = raw.Trim();
+            if (line.Length == 0 || line.StartsWith('#')) continue;
+            var parts = line.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length < 2) continue;
+            if (!IPAddress.TryParse(parts[0], out var address) || !IPAddress.IsLoopback(address)) continue;
+            var names = parts.Skip(1).TakeWhile(p => !p.StartsWith('#')).ToList();
+            if (names.Any(n => n.Equals("nexusmods.com", StringComparison.OrdinalIgnoreCase) || n.EndsWith(".nexusmods.com", StringComparison.OrdinalIgnoreCase) || n.EndsWith(".nexus-cdn.com", StringComparison.OrdinalIgnoreCase)))
+                return address.ToString();
+        }
+        return null;
+    }
+
+    public static string? DetectNexusHostsRelay()
+    {
+        try
+        {
+            var windir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            if (string.IsNullOrWhiteSpace(windir)) return null;
+            var hosts = Path.Combine(windir, "System32", "drivers", "etc", "hosts");
+            return File.Exists(hosts) ? ParseNexusHostsRelay(File.ReadAllText(hosts)) : null;
+        }
+        catch { return null; }
     }
 
     private static string ShortBody(string body) => (body ?? "").Length > 300 ? body![..300] : (body ?? "");
@@ -276,7 +330,12 @@ public sealed partial class Workspace
             return true;
         }
         catch (TaskCanceledException) { error = "Nexus 请求超时，请检查网络或稍后重试"; return false; }
-        catch (Exception ex) { error = "连接 Nexus 失败：" + ex.Message; return false; }
+        catch (Exception ex)
+        {
+            var relay = DetectNexusHostsRelay();
+            error = "连接 Nexus 失败：" + ex.Message + (relay != null ? $"（已检测到 hosts 中转 {relay}:443；请确认 SteamCommunity 302 / 加速器正在运行，或启动应用前设置可用的 DMM_NEXUS_PROXY）" : "");
+            return false;
+        }
     }
 
     private const string NexusSearchQuery = @"
