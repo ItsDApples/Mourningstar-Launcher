@@ -1,0 +1,10 @@
+{
+  "owner": "ItsDApples",
+  "repo": "Mourningstar-Launcher",
+  "branch": "main",
+  "siteUrl": "https://itsdapples.github.io/Mourningstar-Launcher/",
+  "defaultLanguage": "en",
+  "githubProxy": "https://gh-proxy.com/",
+  "githubProxyName": "gh-proxy",
+  "releaseApi": "https://api.github.com/repos/ItsDApples/Mourningstar-Launcher/releases?per_page=20"
+}
