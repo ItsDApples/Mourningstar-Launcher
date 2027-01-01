@@ -12,7 +12,7 @@
   <div id="app">
     <aside class="rail">
       <div class="brand" title="Darktide Mod Manager · Tauri 2 + C#">
-        <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 4 44 24 24 44 4 24Z" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M24 14 34 24 24 34 14 24Z" fill="currentColor"/><circle cx="24" cy="24" r="3.2" fill="#131720"/></svg>
+        <span class="brand-mark" aria-hidden="true"></span>
       </div>
       <nav class="rail-nav" aria-label="主导航">
         <button class="nav-btn active" data-view="mods" title="模组">
@@ -250,6 +250,16 @@
                 <button class="theme-swatch" data-theme="rage" style="--sw-a:#ff6b3d;--sw-b:#e04a1f" aria-pressed="false"><span class="sw-dot"></span><span class="sw-label">愤怒红</span><span class="sw-sub">Ember</span></button>
                 <button class="theme-swatch" data-theme="mystic" style="--sw-a:#5aa9ff;--sw-b:#0a84ff" aria-pressed="true"><span class="sw-dot"></span><span class="sw-label">神秘蓝</span><span class="sw-sub">Azure</span></button>
                 <button class="theme-swatch" data-theme="emperor" style="--sw-a:#ffc53d;--sw-b:#e5a512" aria-pressed="false"><span class="sw-dot"></span><span class="sw-label">帝皇金</span><span class="sw-sub">Gilded</span></button>
+              </div>
+              <div class="icon-color-row">
+                <div class="icon-color-label"><strong>图标颜色</strong><span>应用内 Logo 与运行中窗口图标实时换色</span></div>
+                <div class="icon-color-actions">
+                  <button id="btnIconColorTheme" class="btn small accent" title="Logo 跟随当前主题色">跟随主题</button>
+                  <label class="icon-color-picker" title="选择自定义图标颜色">
+                    <input id="iconColorPicker" type="color" value="#0a84ff" aria-label="自定义图标颜色">
+                    <span>自定义颜色</span>
+                  </label>
+                </div>
               </div>
             </div>
 

@@ -48,6 +48,7 @@
 - **着色器缓存**：复刻官方启动器步骤——启动前调用 `darktide_shader_cache_builder.exe -i bundled_shader_cache.hans -o %APPDATA%\Fatshark\Darktide\shader_cache.hans -device-index 0`；失败只记录、绝不阻止启动。设置页可查看构建器/输入/输出状态并手动校验重建。
 - **Nexus Mods 发现与更新**：新增「Nexus」页——**应用内登录弹窗**：点击「打开 Nexus 登录窗口」会在应用自己的 WebView2 弹窗（不是默认浏览器）打开 Nexus 官网，用户登录后自动读取本次 WebView2 会话的 Cookie（DPAPI 加密保存），无需 API Key、无需手动粘贴 Cookie、不读取 Edge/Chrome 数据库；模组搜索/排序/分页/隐藏成人内容走公开网页 GraphQL；模组下载与详情走应用自己的隐藏 WebView2 辅助窗口，在 Nexus 页面真实浏览器上下文里调用 `GenerateDownloadUrl`（解决 Cloudflare 对后端 HttpClient 的 403 challenge；遇到验证会自动显示辅助窗口），取得直链后由 C# 下载导入，不再打开系统默认浏览器。**更新检查在模组管理器页**：检查每个已安装 Mod（已跟踪的用已知 Nexus ModId，未跟踪的按目录名 / 显示名在 Nexus 按同名匹配）并比较本地与最新版本；检查在 C# 后台任务运行（启动返回 jobId、前端轮询进度），不再占用 sidecar JSON-RPC 主循环，因此管理器库、日志等其他页面检查期间也能正常操作；自动检查只在每次启动器启动时执行一次（不再定时轮询），手动可随时点「检查更新」；默认 8 个并发查询（环境变量 `DMM_NEXUS_CHECK_CONCURRENCY` 可调 1–16）并复用 HTTP 连接池。发现更新在模组页显示小框并在对应行显示「更新」标记；点击后弹出更新窗口，展示旧版本 → 新版本、作者、更新时间与摘要，勾选要更新的 Mod（默认全选）后逐个下载覆盖安装并备份旧版本。自动更新设置改为弹窗。详见 [Nexus 集成说明](docs/NEXUS.md)。
 - **主题**：全新浅色「流光玻璃」界面（大圆角、柔和阴影、流体动效），设置页可切换原来的六套主题色：深渊绿、欢愉紫、疫病青、愤怒橙、神秘蓝、帝皇金；选择立即生效并记住，不沿用上一轮 Liquid Glass 样式。
+- **新徽记图标与换色**：应用图标、安装包图标与侧栏品牌 Logo 已换成新的方舟+星芒+双翼徽记（由提供图生成透明通道蒙版与多尺寸 ICO/PNG）。侧栏 Logo 通过 CSS mask 着色；设置 → 外观新增「图标颜色」，可选「跟随主题」或自定义任意颜色并记住。运行中会通过 Rust `set_window_icon` 同步重绘窗口/任务栏图标；静态 EXE 文件图标保持默认主题蓝。
 
 ### 尚未移植的原项目高级能力
 

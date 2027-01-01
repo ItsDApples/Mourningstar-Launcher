@@ -66,6 +66,8 @@ def main():
             updateBanner: !document.getElementById('modUpdateBanner').classList.contains('hidden'),
             updateChips: document.querySelectorAll('.mod-row .mod-update-chip').length,
             hasCheckUpdatesButton: !!document.querySelector('.toolbar #btnCheckModUpdates'),
+            brandMark: !!document.querySelector('.brand .brand-mark'),
+            iconColorControls: !!document.getElementById('iconColorPicker'),
             stats: document.getElementById('stats').textContent,
             calls: window.__PREVIEW_CALLS__.slice()
         })""")})
@@ -98,6 +100,12 @@ def main():
         page.locator('.theme-swatch[data-theme="rage"]').click(); page.wait_for_timeout(650)
         page.screenshot(path=str(out / "08-settings-rage-theme-1180x790.png"))
         results.append({"shot": "08-settings-rage-theme-1180x790.png", "state": page.evaluate("() => ({ theme: document.documentElement.dataset.theme, active: document.querySelectorAll('.theme-swatch.active').length, stored: localStorage.getItem('dmm_ui_theme_v2') })")})
+        # Custom icon color (CSS mask recolors brand mark immediately)
+        page.locator('#iconColorPicker').evaluate("(el) => { el.value = '#ff2d55'; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }")
+        page.wait_for_timeout(350)
+        page.screenshot(path=str(out / "17-icon-color-custom-1180x790.png"))
+        results.append({"shot": "17-icon-color-custom-1180x790.png", "state": page.evaluate("() => ({ iconColor: getComputedStyle(document.querySelector('.brand-mark')).backgroundColor, stored: localStorage.getItem('dmm_brand_icon_color_v1'), followPressed: document.getElementById('btnIconColorTheme').getAttribute('aria-pressed') })")})
+        page.locator('#btnIconColorTheme').click(); page.wait_for_timeout(200)
         page.locator('.nav-btn[data-view="mods"]').click(); page.wait_for_timeout(600)
         page.screenshot(path=str(out / "09-mods-rage-theme-1180x790.png"))
         results.append({"shot": "09-mods-rage-theme-1180x790.png", "state": page.evaluate("() => ({ theme: document.documentElement.dataset.theme, active: (document.querySelector('.view.active') || {}).id })")})
@@ -137,12 +145,13 @@ def main():
         st = r.get("state", {})
         if st.get("countOn") not in (None, "8"):
             bad.append(r); continue
-        if shot.startswith("01-") and (st.get("detailTitle") != "增强武器信息" or st.get("noteLabel") != "备注" or st.get("toolbarHasDevButtons") or not st.get("updateBanner") or st.get("updateChips") != 2 or not st.get("hasCheckUpdatesButton") or (st.get("calls") or []).count("nexus_check_installed_start") != 1): bad.append(r)
+        if shot.startswith("01-") and (st.get("detailTitle") != "增强武器信息" or st.get("noteLabel") != "备注" or st.get("toolbarHasDevButtons") or not st.get("updateBanner") or st.get("updateChips") != 2 or not st.get("hasCheckUpdatesButton") or not st.get("brandMark") or not st.get("iconColorControls") or (st.get("calls") or []).count("nexus_check_installed_start") != 1): bad.append(r)
         elif shot.startswith("15-") and (not st.get("dialog") or st.get("items") != 2 or st.get("checked") != 2 or st.get("detail") != 2 or "更新所选（2）" not in (st.get("confirmText") or "") or "已选择 2 / 2" not in (st.get("selectedText") or "")): bad.append(r)
         elif shot.startswith("06-") and st.get("cards") != 6: bad.append(r)
         elif shot.startswith("16-") and (not st.get("dialog") or st.get("switches") != 2 or not st.get("autoCheck") or st.get("autoInstall") or not st.get("inlinePanelGone")): bad.append(r)
         elif shot.startswith("07-") and (not st.get("modal") or st.get("files") != 3): bad.append(r)
         elif shot.startswith("08-") and (st.get("theme") != "rage" or st.get("active") != 1 or st.get("stored") != "rage"): bad.append(r)
+        elif shot.startswith("17-") and (st.get("iconColor") != "rgb(255, 45, 85)" or st.get("stored") != "#ff2d55" or st.get("followPressed") != "false"): bad.append(r)
         elif shot.startswith("09-") and (st.get("theme") != "rage" or st.get("active") != "view-mods"): bad.append(r)
         elif shot.startswith("10-") and (st.get("active") != "view-library" or st.get("cards") != 2): bad.append(r)
         elif shot.startswith("11-") and (not st.get("visible") or st.get("count") != 3 or st.get("labels") != ["启用此模组", "收入管理器库", "打开 Mod 目录"]): bad.append(r)

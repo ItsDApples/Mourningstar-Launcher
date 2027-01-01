@@ -115,6 +115,14 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 }
 .brand:hover { transform: translateY(-1px) rotate(-3deg) scale(1.03); }
 .brand svg { width: 38px; height: 38px; stroke-width: 1.9; }
+.brand-mark {
+  width: 38px; height: 38px; display: block;
+  background-color: var(--brand-icon-color, var(--accent-strong));
+  -webkit-mask: url("assets/brand-emblem.png") center / contain no-repeat;
+  mask: url("assets/brand-emblem.png") center / contain no-repeat;
+  transition: background-color .3s var(--ease-out), transform .3s var(--ease-spring);
+}
+.brand:hover .brand-mark { transform: scale(1.04); }
 .rail-nav { display: flex; flex-direction: column; gap: 7px; width: 100%; align-items: center; }
 .nav-btn {
   position: relative; width: 62px; padding: 9px 0 7px; border: 0; border-radius: 17px; background: transparent; color: #7a8498;
@@ -362,6 +370,17 @@ input[type="checkbox"] { accent-color: var(--accent-strong); width: 15px; height
 .ok-text { color: var(--ok-ink); font-weight: 600; } .warn-text { color: var(--warn-ink); font-weight: 600; } .err-text { color: var(--danger-ink); font-weight: 600; }
 .appearance-panel { grid-column: 1 / -1; }
 .developer-toggle-panel { grid-column: 1 / -1; padding: 16px 20px; }
+.icon-color-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.icon-color-label { display: flex; flex-direction: column; gap: 2px; }
+.icon-color-label strong { font-size: 12.5px; font-weight: 720; color: var(--ink); }
+.icon-color-label span { font-size: 11px; color: var(--ink-2); }
+.icon-color-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.icon-color-picker { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 10px 0 6px; border-radius: 999px; background: rgba(255,255,255,.72); box-shadow: inset 0 0 0 1px var(--line), 0 4px 12px -8px rgba(35,52,89,.25); font-size: 11.5px; color: var(--ink-2); cursor: pointer; transition: background-color .18s ease, transform .2s var(--ease-spring); }
+.icon-color-picker:hover { background: #fff; transform: translateY(-1px); }
+.icon-color-picker:active { transform: scale(.97); }
+.icon-color-picker input[type="color"] { width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; overflow: hidden; }
+.icon-color-picker input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+.icon-color-picker input[type="color"]::-webkit-color-swatch { border: 1px solid rgba(17,24,39,.12); border-radius: 50%; }
 .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .switch-row h3 { margin: 0 0 3px; }
 .switch { position: relative; width: 46px; height: 28px; flex-shrink: 0; display: inline-block; cursor: pointer; }
