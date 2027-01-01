@@ -165,7 +165,7 @@ public sealed class NexusTests : IDisposable
         var json = JsonDefaults.ToJson(_ws.NexusInstallMod(500));
         Assert.Contains("\"ok\": true", json);
         Assert.Contains("\"downloadSource\": \"webview-session\"", json);
-        Assert.Contains("网页会话直链", json);
+        Assert.Contains("应用内网页直链", json);
         Assert.Contains(_handler.Requests, r => r.Contains("GenerateDownloadUrl"));
         Assert.Contains(_handler.Requests, r => r.Contains("/warhammer40kdarktide/mods/500?tab=files"));
         Assert.Contains("nexusmods_session=test-session-value", _handler.CookieHeaders);
