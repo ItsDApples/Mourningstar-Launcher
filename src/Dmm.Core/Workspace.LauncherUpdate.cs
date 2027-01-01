@@ -107,6 +107,16 @@ public sealed partial class Workspace
         return "";
     }
 
+    private static int CompareLauncherVersions(string? candidate, string? installed)
+    {
+        var numeric = CompareVersions(candidate, installed);
+        if (numeric != 0) return numeric;
+        var candidateQualified = (candidate ?? "").Contains('-');
+        var installedQualified = (installed ?? "").Contains('-');
+        if (candidateQualified != installedQualified) return candidateQualified ? 1 : -1;
+        return string.Compare(candidate, installed, StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>按 Mourningstar Launcher 更新 API（schemaVersion 1）检查最新正式版本。</summary>
     public object CheckLauncherUpdate()
     {
@@ -125,7 +135,7 @@ public sealed partial class Workspace
                 || !sv.TryGetInt32(out var schema) || schema != 1)
                 return new { ok = false, error = "更新 API 版本不受支持（需要 schemaVersion 1）", currentVersion = current };
             var version = UpdateStr(root, "version").Trim();
-            if (!Regex.IsMatch(version, @"^\d+(\.\d+)+$"))
+            if (!Regex.IsMatch(version, @"^\d+(\.\d+)+(-[0-9A-Za-z.-]+)?$"))
                 return new { ok = false, error = "更新 API 返回的版本号无效", currentVersion = current };
             if (!string.Equals(UpdateStr(root, "platform"), "windows", StringComparison.OrdinalIgnoreCase)
                 || !string.Equals(UpdateStr(root, "architecture"), "x64", StringComparison.OrdinalIgnoreCase))
@@ -162,7 +172,7 @@ public sealed partial class Workspace
                 AcceleratedUrl = acceleratedUrl,
             };
             lock (_launcherUpdateGate) _launcherUpdateInfo = info;
-            var available = CompareVersions(version, current) > 0;
+            var available = CompareLauncherVersions(version, current) > 0;
             var countryCode = available ? DetectLauncherUpdateCountryCode() : "";
             var inChinaRegion = countryCode is "CN" or "HK" or "MO" or "TW";
             var useAccelerated = available && inChinaRegion && !string.IsNullOrWhiteSpace(info.AcceleratedUrl);

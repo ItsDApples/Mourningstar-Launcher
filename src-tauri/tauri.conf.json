@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Mourningstar Launcher",
-  "version": "1.0.2",
+  "version": "1.0.2-hotfix",
   "identifier": "com.itsdapples.mourningstar",
   "build": {
     "frontendDist": "../web"

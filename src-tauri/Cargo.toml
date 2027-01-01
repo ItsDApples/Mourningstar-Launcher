@@ -1,6 +1,6 @@
 [package]
 name = "mourningstar"
-version = "1.0.2"
+version = "1.0.2-hotfix"
 description = "Mourningstar — launcher and Mod manager for Warhammer 40,000: Darktide (Tauri 2 + C# backend)"
 authors = ["ItsDApples"]
 edition = "2021"
