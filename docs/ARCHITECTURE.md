@@ -21,7 +21,7 @@ Tauri 2 原生后端是 Rust；本仓库按需求把 **Tauri 2 用作桌面壳**
 - `Workspace.Backups.cs`：快照、清单 `.bak`、恢复、删除。
 - `Workspace.Dmf.cs`：DMF 状态、payload 版本、安装/覆盖、备份被替换文件、dtkit-patch 调用。
 - `Workspace.Game.cs`：启动/终止/模拟运行、运行锁、日志读取。
-- `Workspace.Import.cs`：安全解压（防 Zip Slip）、单 mod / 整合包导入、导出、可恢复删除。导入把 `listMode`（清单：replace / merge / keep）与 `folderMode`（模组文件夹：replace / merge / keep）作为独立轴处理；仅两项都 keep 时直接无操作返回，其余写入前备份；`Merge` 保留本地额外条目/注释并按包内清单应用重叠模组启停。
+- `Workspace.Import.cs`：安全解压（防 Zip Slip）、单 mod / 整合包导入、导出、可恢复删除。导入把 `listMode`（清单：replace / merge / keep）与 `folderMode`（模组文件夹：replace / merge / keep）作为独立轴处理；仅两项都 keep 时直接无操作返回，其余写入前备份；清单 `Merge` 中重叠 Mod 及本地已安装但未启用的 Mod 都保留本地状态，包内只追加本地既未安装、也不在清单中的新 Mod。
 - `Workspace.Dependencies.cs`：依赖/顺序规则与循环依赖图检测、预设差异预览。
 - `Workspace.Diagnostics.cs`：crashify / 原生崩溃块解析、MOD 错误排行、诊断 ZIP 导出。
 - `Workspace.Shader.cs`：着色器缓存状态检测与启动前校验/重建（失败不阻止启动）。

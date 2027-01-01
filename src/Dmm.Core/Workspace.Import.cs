@@ -244,6 +244,8 @@ public sealed partial class Workspace
             var packEntries = File.Exists(packOrderFile) ? ParseLoadOrder(File.ReadAllText(packOrderFile, Encoding.UTF8), packNames) : new List<LoadOrderEntry>();
             var currentEntries = NormalizeEntries(ReadLoadOrder());
             var currentKnown = currentEntries.Where(e => e.IsModLike).Select(e => e.Name).ToHashSet(StringComparer.Ordinal);
+            // 合并时需把“已安装但未写入清单（表现为停用）”的本地 Mod 也视为已存在，不能用包内启用状态把它重新启用。
+            var installedBeforeImport = KnownModNames().ToHashSet(StringComparer.Ordinal);
             if (listMode == "keep" && folderMode == "keep")
                 return new
                 {
@@ -318,10 +320,17 @@ public sealed partial class Workspace
                     if (idx >= 0)
                     {
                         var existing = entries[idx];
-                        var note = !string.IsNullOrWhiteSpace(existing.Annotation) ? existing.Annotation : ie.Annotation;
-                        var chosen = ie.IsEnabled ? EnableEntry(existing) : DisableEntry(existing);
-                        WithAnnotation(chosen, note);
-                        entries[idx] = chosen;
+                        // 合并规则：重叠的 Mod 完全采用启动器当前状态（启用/停用、顺序、备注优先保留）；
+                        // 仅当本地没有备注时补上包内备注；包里的启停状态不会覆盖本地已有条目。
+                        if (string.IsNullOrWhiteSpace(existing.Annotation) && !string.IsNullOrWhiteSpace(ie.Annotation))
+                            WithAnnotation(existing, ie.Annotation);
+                        entries[idx] = existing;
+                    }
+                    else if (ie.Name != "base" && ie.Name != "dmf" && installedBeforeImport.Contains(ie.Name))
+                    {
+                        // 本地已安装但不在当前清单（即停用）：包内启用条目不能把它重新启用；
+                        // 包内本身也是停用的条目可以补入停用行（仅补充包内备注，状态仍为停用）。
+                        if (!ie.IsEnabled) entries.Add(ie.Clone());
                     }
                     else entries.Add(ie.Clone());
                 }

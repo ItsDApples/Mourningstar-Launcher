@@ -365,6 +365,28 @@ public sealed class WorkspaceTests : IDisposable
         Assert.True(Directory.Exists(Path.Combine(_game, "mods", "Gamma")));
     }
 
+    [Fact]
+    public void Import_MergeList_KeepsLocalStatesAndOnlyAddsMissingPackMods()
+    {
+        // 启动器：Alpha 启用、A La Mode 停用（清单 --）、Beta 已安装但未启用（无清单行）；
+        // 整合包：Alpha 停用、A La Mode 启用、Delta 新 Mod；Beta 不在包里。
+        var zip = MakePackZip(new[] { "Alpha", "A La Mode", "Delta" }, "--Alpha\nA La Mode\nDelta\n");
+        var res = JsonDefaults.ToJson(_ws.ImportArchive("pack.zip", zip, "auto", listMode: "merge", folderMode: "merge"));
+        Assert.Contains("\"ok\": true", res);
+        var enabled = Workspace.EnabledNames(_ws.ReadLoadOrder());
+        Assert.Contains("Alpha", enabled);       // A：本机启用不被包内停用覆盖
+        Assert.DoesNotContain("A La Mode", enabled); // B：本机停用不被包内启用覆盖
+        Assert.DoesNotContain("Beta", enabled);  // C：本机已有、停用状态不变
+        Assert.Contains("Delta", enabled);       // D：本地没有的新 Mod 从包内追加并启用
+        var mods = _ws.ScanMods();
+        Assert.True(mods.Single(m => m.Name == "Alpha").Enabled);
+        Assert.False(mods.Single(m => m.Name == "A La Mode").Enabled);
+        Assert.False(mods.Single(m => m.Name == "Beta").Enabled);
+        Assert.True(mods.Single(m => m.Name == "Delta").Enabled);
+        Assert.True(Directory.Exists(Path.Combine(_game, "mods", "Beta")));
+        Assert.True(Directory.Exists(Path.Combine(_game, "mods", "Delta")));
+    }
+
     private static byte[] MakePackZip(string[] modNames, string? order)
     {
         using var ms = new MemoryStream();
