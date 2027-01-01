@@ -35,11 +35,6 @@
         return await window.__TAURI__.core.invoke(method, { pageUrl: params.pageUrl, gameId: params.gameId, fileId: params.fileId });
       } catch (e) { throw new Error(e && e.message ? e.message : String(e)); }
     }
-    if (method === 'set_window_icon' && window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke && typeof window.__DMM_INVOKE__ !== 'function') {
-      try {
-        return await window.__TAURI__.core.invoke(method, { rgba: params.rgba, width: params.width, height: params.height });
-      } catch (e) { throw new Error(e && e.message ? e.message : String(e)); }
-    }
     if (typeof window.__DMM_INVOKE__ === 'function') return window.__DMM_INVOKE__(method, params);
     if (window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke) {
       return window.__TAURI__.core.invoke('dmm_call', { method, params });
@@ -60,40 +55,6 @@
     const value = getComputedStyle(document.documentElement).getPropertyValue('--accent-strong').trim();
     return /^#[0-9a-f]{6}$/i.test(value) ? value : '#0a84ff';
   }
-  function parseHexColor(hex) {
-    const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || ''));
-    if (!m) return [10, 132, 255];
-    const n = parseInt(m[1], 16);
-    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-  }
-  let brandMaskImage = null;
-  async function ensureBrandMaskImage() {
-    if (brandMaskImage) return brandMaskImage;
-    brandMaskImage = new Image();
-    brandMaskImage.src = 'assets/brand-emblem.png';
-    await brandMaskImage.decode();
-    return brandMaskImage;
-  }
-  async function syncWindowIcon(color) {
-    try {
-      if (typeof window.__DMM_INVOKE__ !== 'function' && !(window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke)) return;
-      const img = await ensureBrandMaskImage();
-      const size = 64;
-      const canvas = document.createElement('canvas');
-      canvas.width = size; canvas.height = size;
-      const ctx = canvas.getContext('2d', { willReadFrequently: true });
-      ctx.clearRect(0, 0, size, size);
-      ctx.drawImage(img, 0, 0, size, size);
-      const pixels = ctx.getImageData(0, 0, size, size).data;
-      const [r, g, b] = parseHexColor(color);
-      const rgba = new Array(size * size * 4);
-      for (let i = 0; i < size * size; i++) {
-        const alpha = pixels[i * 4 + 3];
-        rgba[i * 4] = r; rgba[i * 4 + 1] = g; rgba[i * 4 + 2] = b; rgba[i * 4 + 3] = alpha;
-      }
-      await rpc('set_window_icon', { rgba, width: size, height: size });
-    } catch { /* 图标同步失败不影响界面 */ }
-  }
   function applyIconColor(value, notify = false) {
     const custom = typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : 'theme';
     state.iconColor = custom;
@@ -106,7 +67,6 @@
     const resolved = custom === 'theme' ? resolveAccentColor() : custom;
     const picker = $('iconColorPicker');
     if (picker) picker.value = resolved;
-    syncWindowIcon(resolved);
     if (notify) toast(custom === 'theme' ? '图标颜色已跟随主题' : '图标颜色已更新', 'ok');
   }
   function applyUiTheme(name, animate = true) {
@@ -122,8 +82,10 @@
       const flash = $('themeFlash');
       if (flash) { flash.classList.remove('run'); void flash.offsetWidth; flash.classList.add('run'); }
     }
-    const iconColor = state.iconColor && state.iconColor !== 'theme' ? state.iconColor : resolveAccentColor();
-    syncWindowIcon(iconColor);
+    if (state.iconColor === 'theme') {
+      const picker = $('iconColorPicker');
+      if (picker) picker.value = resolveAccentColor();
+    }
   }
   function pulseRow(name) {
     requestAnimationFrame(() => {
