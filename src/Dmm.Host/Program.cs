@@ -13,6 +13,52 @@ namespace Dmm.Host;
 internal static class Program
 {
     private static readonly JsonSerializerOptions Compact = new(JsonDefaults.Options) { WriteIndented = false };
+    private static readonly object NexusJobGate = new();
+    private static long _nexusJobCounter;
+    private static NexusCheckJob _nexusJob = new();
+
+    private sealed class NexusCheckJob
+    {
+        public long JobId { get; set; }
+        public bool Running { get; set; }
+        public object? Result { get; set; }
+        public string? Error { get; set; }
+    }
+
+    /// <summary>启动后台更新检查并立即返回 jobId，避免阻塞 sidecar 主循环与其它页面请求。</summary>
+    private static object StartNexusCheck(Workspace ws)
+    {
+        long jobId;
+        lock (NexusJobGate)
+        {
+            if (_nexusJob.Running)
+                return new { ok = true, started = false, running = true, jobId = _nexusJob.JobId };
+            jobId = ++_nexusJobCounter;
+            _nexusJob = new NexusCheckJob { JobId = jobId, Running = true };
+        }
+        _ = Task.Run(() =>
+        {
+            object? result = null;
+            string? error = null;
+            try { result = ws.NexusCheckInstalledMods(); }
+            catch (Exception ex) { error = ex.Message; }
+            lock (NexusJobGate)
+            {
+                _nexusJob.Running = false;
+                _nexusJob.Result = result;
+                _nexusJob.Error = error;
+            }
+        });
+        return new { ok = true, started = true, running = true, jobId };
+    }
+
+    private static object NexusCheckStatus()
+    {
+        lock (NexusJobGate)
+        {
+            return new { ok = true, jobId = _nexusJob.JobId, running = _nexusJob.Running, result = _nexusJob.Result, error = _nexusJob.Error };
+        }
+    }
 
     [STAThread]
     private static int Main(string[] args)
@@ -158,6 +204,8 @@ internal static class Program
         "nexus_prepare_browser_download" => ws.NexusPrepareBrowserDownload(Int(p, "modId", 0), IntOpt(p, "fileId"), Str(p, "targetName")),
         "nexus_install_browser_download" => ws.NexusInstallBrowserDownload(Str(p, "token"), Str(p, "url")),
         "nexus_check_installed" => ws.NexusCheckInstalledMods(),
+        "nexus_check_installed_start" => StartNexusCheck(ws),
+        "nexus_check_installed_status" => NexusCheckStatus(),
         "nexus_check_updates" => ws.NexusCheckUpdates(),
         "nexus_auto_update" => ws.NexusAutoUpdate(),
         "nexus_untrack" => ws.NexusUntrack(Int(p, "modId", 0)),

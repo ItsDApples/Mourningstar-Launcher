@@ -1203,8 +1203,23 @@
       if (el) { el.className = 'mod-update-box checking'; el.innerHTML = '<div class="mod-update-checking">正在自动检查 Mod 更新…</div>'; }
     }
     try {
-      const r = await rpc('nexus_check_installed');
-      if (!r || !r.ok) throw new Error((r && r.error) || '检查更新失败');
+      const started = await rpc('nexus_check_installed_start');
+      if (!started || !started.ok) throw new Error((started && started.error) || '启动检查更新失败');
+      const jobId = Number(started.jobId);
+      let r = null;
+      const deadline = Date.now() + 10 * 60 * 1000;
+      while (Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 350));
+        const st = await rpc('nexus_check_installed_status');
+        if (!st || !st.ok) throw new Error((st && st.error) || '读取检查进度失败');
+        if (Number(st.jobId) !== jobId) continue;
+        if (st.running) continue;
+        if (st.error) throw new Error(st.error);
+        r = st.result;
+        break;
+      }
+      if (!r) throw new Error('检查更新超时，请稍后重试');
+      if (!r.ok) throw new Error(r.error || '检查更新失败');
       state.modUpdates = r.updates || [];
       state.modUpdateAll = r.matched || [];
       state.modUpdatesCheckedAt = r.checkedAt || '';

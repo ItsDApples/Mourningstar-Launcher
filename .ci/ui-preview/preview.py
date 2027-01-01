@@ -137,7 +137,7 @@ def main():
         st = r.get("state", {})
         if st.get("countOn") not in (None, "8"):
             bad.append(r); continue
-        if shot.startswith("01-") and (st.get("detailTitle") != "增强武器信息" or st.get("noteLabel") != "备注" or st.get("toolbarHasDevButtons") or not st.get("updateBanner") or st.get("updateChips") != 2 or not st.get("hasCheckUpdatesButton") or (st.get("calls") or []).count("nexus_check_installed") != 1): bad.append(r)
+        if shot.startswith("01-") and (st.get("detailTitle") != "增强武器信息" or st.get("noteLabel") != "备注" or st.get("toolbarHasDevButtons") or not st.get("updateBanner") or st.get("updateChips") != 2 or not st.get("hasCheckUpdatesButton") or (st.get("calls") or []).count("nexus_check_installed_start") != 1): bad.append(r)
         elif shot.startswith("15-") and (not st.get("dialog") or st.get("items") != 2 or st.get("checked") != 2 or st.get("detail") != 2 or "更新所选（2）" not in (st.get("confirmText") or "") or "已选择 2 / 2" not in (st.get("selectedText") or "")): bad.append(r)
         elif shot.startswith("06-") and st.get("cards") != 6: bad.append(r)
         elif shot.startswith("16-") and (not st.get("dialog") or st.get("switches") != 2 or not st.get("autoCheck") or st.get("autoInstall") or not st.get("inlinePanelGone")): bad.append(r)
