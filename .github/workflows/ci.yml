@@ -98,6 +98,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { Write-Host "::warning::cargo fmt reported differences"; }
           cargo clippy --all-targets -- -D warnings
 
+      - name: Force refresh Windows icon resource
+        working-directory: src-tauri
+        run: cargo clean -p dmm-tauri
+
       - name: Build Tauri 2 installer
         shell: pwsh
         run: |

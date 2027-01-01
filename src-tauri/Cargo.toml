@@ -1,6 +1,6 @@
 [package]
 name = "dmm-tauri"
-version = "0.1.0"
+version = "0.1.1"
 description = "Darktide Mod Manager rewritten with Tauri 2 + C# backend"
 authors = ["ItsDApples"]
 edition = "2021"
