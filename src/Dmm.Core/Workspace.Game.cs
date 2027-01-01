@@ -172,4 +172,23 @@ public sealed partial class Workspace
         if (which != "game" && which != "mods") Directory.CreateDirectory(target);
         try { Process.Start(new ProcessStartInfo("explorer.exe", "\"" + target + "\"") { UseShellExecute = true }); } catch { }
     }
+
+    /// <summary>在资源管理器中打开导出目录并选中指定文件（仅允许诊断/导出目录下的真实文件）。</summary>
+    public object RevealFile(string? path)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(path)) return new { ok = false, error = "文件路径为空" };
+            var full = Path.GetFullPath(path);
+            var exports = Path.GetFullPath(Paths.ExportsDir).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            if (!full.StartsWith(exports, StringComparison.OrdinalIgnoreCase)) return new { ok = false, error = "只允许打开导出目录中的文件" };
+            if (!File.Exists(full)) return new { ok = false, error = "文件不存在或已被移动" };
+            if (OperatingSystem.IsWindows())
+                Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{full}\"") { UseShellExecute = true });
+            else
+                Process.Start(new ProcessStartInfo("explorer.exe", $"\"{Path.GetDirectoryName(full)}\"") { UseShellExecute = true });
+            return new { ok = true, path = full };
+        }
+        catch (Exception ex) { return new { ok = false, error = ex.Message }; }
+    }
 }

@@ -182,6 +182,7 @@ internal static class Program
         "read_logs" => ws.ReadLatestLogs(Int(p, "tail", 500)),
         "analyze_logs" => ws.AnalyzeLogs(Int(p, "maxBlocks", 12)),
         "export_diagnostics" => ws.ExportDiagnostics(),
+        "reveal_file" => ws.RevealFile(Str(p, "path")),
         "shader_status" => ws.GetShaderStatus(),
         "shader_build" => ws.BuildShaderCache(Int(p, "timeoutSeconds", 180), Int(p, "deviceIndex", 0), Bool(p, "dryRun", false)),
         "open_folder" => OpenFolder(ws, Str(p, "which", "data"), Str(p, "name")),

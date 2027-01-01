@@ -170,6 +170,25 @@
     setTimeout(() => { el.style.opacity = '0'; el.style.transform = 'translateY(6px)'; el.style.transition = 'all .18s ease'; }, 3200);
     setTimeout(() => el.remove(), 3450);
   }
+  function toastAction(msg, actionText, onAction, type = 'ok', ttl = 12000) {
+    if (!msg) return;
+    const el = document.createElement('div');
+    el.className = 'toast toast-action ' + type;
+    const text = document.createElement('span');
+    text.textContent = msg;
+    const link = document.createElement('button');
+    link.type = 'button';
+    link.className = 'toast-link';
+    link.textContent = actionText;
+    link.onclick = async (e) => {
+      e.stopPropagation();
+      try { await onAction(); } catch (err) { showErr(err); }
+    };
+    el.append(text, link);
+    $('toastHost').appendChild(el);
+    setTimeout(() => { el.style.opacity = '0'; el.style.transform = 'translateY(6px)'; el.style.transition = 'all .18s ease'; }, ttl);
+    setTimeout(() => el.remove(), ttl + 250);
+  }
   function nextQuote() {
     if (!state.status) return;
     state.quoteIdx = (state.quoteIdx + 1) % QUOTES.length;
@@ -1565,7 +1584,14 @@
     $('btnLogsRefresh').onclick = loadLogs;
     $('btnExportDiag').onclick = async () => {
       const btn = $('btnExportDiag'); btn.disabled = true;
-      try { const r = await rpc('export_diagnostics'); if (!r.ok) throw new Error(r.error || '导出失败'); toast(r.message || '诊断包已导出', 'ok'); }
+      try {
+        const r = await rpc('export_diagnostics');
+        if (!r.ok) throw new Error(r.error || '导出失败');
+        toastAction(`诊断包已导出：${r.name || ''}`, '打开所在文件夹', async () => {
+          const rr = await rpc('reveal_file', { path: r.path });
+          if (!rr || !rr.ok) throw new Error((rr && rr.error) || '打开所在文件夹失败');
+        }, 'ok', 12000);
+      }
       catch (e) { showErr(e); }
       finally { btn.disabled = false; }
     };

@@ -387,6 +387,20 @@ public sealed class WorkspaceTests : IDisposable
         Assert.True(Directory.Exists(Path.Combine(_game, "mods", "Delta")));
     }
 
+    [Fact]
+    public void RevealFile_RejectsPathsOutsideExportsAndMissingFiles()
+    {
+        var outside = Path.Combine(_game, "not-an-export.txt");
+        File.WriteAllText(outside, "x");
+        var res1 = JsonDefaults.ToJson(_ws.RevealFile(outside));
+        Assert.Contains("\"ok\": false", res1);
+        Assert.Contains("只允许打开导出目录", res1);
+        var missing = Path.Combine(_data, "exports", "missing-diagnostics.zip");
+        var res2 = JsonDefaults.ToJson(_ws.RevealFile(missing));
+        Assert.Contains("\"ok\": false", res2);
+        Assert.Contains("文件不存在", res2);
+    }
+
     private static byte[] MakePackZip(string[] modNames, string? order)
     {
         using var ms = new MemoryStream();
