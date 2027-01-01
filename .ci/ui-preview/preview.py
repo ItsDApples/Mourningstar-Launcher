@@ -84,6 +84,11 @@ def main():
                 page.locator('#logFilters button[data-level="error"]').click(); page.wait_for_timeout(200)
             page.screenshot(path=str(out / name))
             results.append({"shot": name, "state": page.evaluate("() => ({ active: (document.querySelector('.view.active') || {}).id, title: document.getElementById('viewTitle').textContent })")})
+            if view == "logs":
+                page.locator('#btnExportDiag').click(); page.wait_for_timeout(220)
+                page.screenshot(path=str(out / "20-progress-bar-1180x790.png"))
+                results.append({"shot": "20-progress-bar-1180x790.png", "state": page.evaluate("() => ({ visible: !document.getElementById('globalProgress').classList.contains('hidden'), label: document.getElementById('globalProgressLabel').textContent })")})
+                page.wait_for_timeout(750)
         # Nexus discovery page + file detail modal
         page.locator('.nav-btn[data-view="nexus"]').click(); page.wait_for_timeout(900)
         page.screenshot(path=str(out / "06-nexus-1180x790.png"))
@@ -167,6 +172,7 @@ def main():
         elif shot.startswith("13-") and (not st.get("dialog") or st.get("groups") != 2 or st.get("options") != 6 or st.get("active") != ["list:merge", "folder:merge"]): bad.append(r)
         elif shot.startswith("18-") and (st.get("activeTab") != "cleanup" or st.get("activePage") != "cleanup" or not st.get("hasSave") or not st.get("hasCleanupBackups") or not st.get("hasCleanupCache") or "备份" not in (st.get("stats") or "")): bad.append(r)
         elif shot.startswith("19-") and (st.get("activeTab") != "about" or st.get("activePage") != "about" or st.get("heading") != "关于" or not st.get("repoButton")): bad.append(r)
+        elif shot.startswith("20-") and (not st.get("visible") or "正在导出诊断包" not in (st.get("label") or "")): bad.append(r)
         elif shot.startswith("14-") and (not st.get("enabled") or not st.get("optionsVisible") or st.get("activeTab") != "developer" or st.get("activePage") != "developer" or st.get("tabs") != ["通用", "外观主题", "备份与缓存", "开发者", "关于"] or st.get("tiles") != 3 or not st.get("hasDeps") or not st.get("hasRebuild") or not st.get("hasSim")): bad.append(r)
     if bad or errors:
         print("BAD", json.dumps(bad, ensure_ascii=False)); return 1

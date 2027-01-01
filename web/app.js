@@ -158,6 +158,21 @@
     // myMods: [],      // 模组库功能暂时停用
     // myModsData: null, // 模组库功能暂时停用
   };
+  const activeActivities = new Map();
+  function renderActivityBar() {
+    const box = $('globalProgress'); if (!box) return;
+    const labels = Array.from(activeActivities.values());
+    if (!labels.length) { box.classList.add('hidden'); return; }
+    box.classList.remove('hidden');
+    $('globalProgressLabel').textContent = labels.length > 1 ? `${labels[0]}（另有 ${labels.length - 1} 项处理中）` : labels[0];
+  }
+  function beginActivity(key, label) { activeActivities.set(key, label); renderActivityBar(); }
+  function updateActivity(key, label) { if (activeActivities.has(key)) { activeActivities.set(key, label); renderActivityBar(); } }
+  function endActivity(key) { if (activeActivities.delete(key)) renderActivityBar(); }
+  async function withActivity(key, label, work) {
+    beginActivity(key, label);
+    try { return await work(); } finally { endActivity(key); }
+  }
 
   let dragName = null;
   let dropTarget = null;
@@ -665,7 +680,7 @@
     if (!isDirty() || state.busy) return;
     state.busy = true; updateDirtyUi();
     try {
-      const r = await rpc('set_order', { mods: state.enabledOrder });
+      const r = await withActivity('save-order', '正在保存加载顺序…', () => rpc('set_order', { mods: state.enabledOrder }));
       toast(`已保存：启用 ${r.enabled.length} 个模组`, 'ok');
       nextQuote();
       state.busy = false;
@@ -707,7 +722,7 @@
           lines.push('', '当前未保存的改动会被覆盖；写入前自动备份原清单。');
           const ok = await modal({ title: '应用预设 · 差异预览', text: lines.join('\n'), okText: '应用预设' });
           if (!ok) return;
-          const r = await rpc('apply_profile', { name: p.name });
+          const r = await withActivity('apply-profile', `正在应用预设 ${p.name}…`, () => rpc('apply_profile', { name: p.name }));
           if (!r.ok) throw new Error(r.error || '应用失败');
           toast(`已应用预设：${p.name}`, 'ok'); await refreshAll(false); switchView('mods');
         } catch (e) { showErr(e); }
@@ -816,7 +831,7 @@
         const id = btn.dataset.restore;
         const ok = await modal({ title: '恢复备份', text: `将当前模组与清单恢复为「${id}」的状态？\n恢复前会自动给当前状态再留一份快照。`, okText: '恢复' });
         if (!ok) return;
-        try { const r = await rpc('restore_backup', { id }); if (!r.ok) throw new Error(r.error || '恢复失败'); toast('备份已恢复', 'ok'); await refreshAll(false); await loadBackups(); }
+        try { const r = await withActivity('backup-restore', '正在恢复备份…', () => rpc('restore_backup', { id })); if (!r.ok) throw new Error(r.error || '恢复失败'); toast('备份已恢复', 'ok'); await refreshAll(false); await loadBackups(); }
         catch (e) { showErr(e); }
       };
     });
@@ -945,7 +960,7 @@
     if (!ok) return;
     const status = $('cleanupRunStatus'); if (status) status.textContent = isBackup ? '正在清理旧备份…' : '正在清理缓存…';
     try {
-      const r = await rpc('storage_cleanup', { backup: isBackup, cache: !isBackup, aggressiveCache: !isBackup });
+      const r = await withActivity('storage-cleanup', isBackup ? '正在清理旧备份…' : '正在清理缓存…', () => rpc('storage_cleanup', { backup: isBackup, cache: !isBackup, aggressiveCache: !isBackup }));
       state.storageInfo = r.storage || state.storageInfo; renderStorageInfo();
       if (state.view === 'backups') loadBackups();
       const n = isBackup ? (r.backupsDeleted || 0) : (r.cacheDeleted || 0);
@@ -982,7 +997,7 @@
     const btn = $('btnShaderBuild');
     btn.disabled = true; const old = btn.textContent; btn.textContent = '正在校验 / 重建…';
     try {
-      const r = await rpc('shader_build', { timeoutSeconds: 180 });
+      const r = await withActivity('shader-build', '正在校验 / 重建着色器缓存…', () => rpc('shader_build', { timeoutSeconds: 180 }));
       if (r.ok) {
         const kind = r.kind === 'valid' ? '缓存有效' : '缓存已重建';
         toast(`${kind} · ${r.seconds}s${r.adapter ? ' · ' + r.adapter : ''}`, 'ok');
@@ -1009,7 +1024,7 @@
   async function installDmf(force) {
     const ok = await modal({ title: force ? '覆盖安装 DMF' : '安装 DMF 组件', text: force ? '用内置组件覆盖游戏目录里的 DMF，旧文件会先备份到备份目录。继续？' : '把内置 DMF 组件释放到游戏目录并启用 Mod 加载；被替换的同名文件先备份。继续？', okText: force ? '覆盖安装' : '安装' });
     if (!ok) return;
-    try { const r = await rpc('install_dmf', { force }); toast(r.message || (r.ok ? '完成' : r.error || '失败'), r.ok ? 'ok' : 'err'); await refreshAll(false); }
+    try { const r = await withActivity('dmf-install', force ? '正在覆盖安装 DMF…' : '正在安装 / 启用 DMF…', () => rpc('install_dmf', { force })); toast(r.message || (r.ok ? '完成' : r.error || '失败'), r.ok ? 'ok' : 'err'); await refreshAll(false); }
     catch (e) { showErr(e); }
   }
   async function patchToggle(enable) {
@@ -1017,7 +1032,7 @@
       const ok = await modal({ title: '停用 Mod 系统', text: '将还原 bundle 数据库并重命名自动装载插件，游戏回到未装 Mod 的原版状态。组件文件保留，可随时点「安装 / 启用 DMF」重新启用。继续？', okText: '停用', danger: true });
       if (!ok) return;
     }
-    try { const r = await rpc('patch_toggle', { enable }); toast(r.ok ? (r.output || (enable ? 'DMF 已启用' : 'DMF 已停用')) : (r.error || '操作失败'), r.ok ? 'ok' : 'err'); await refreshAll(false); }
+    try { const r = await withActivity('dmf-toggle', enable ? '正在启用 Mod 系统…' : '正在停用 Mod 系统…', () => rpc('patch_toggle', { enable })); toast(r.ok ? (r.output || (enable ? 'DMF 已启用' : 'DMF 已停用')) : (r.error || '操作失败'), r.ok ? 'ok' : 'err'); await refreshAll(false); }
     catch (e) { showErr(e); }
   }
   async function chooseGameDir() {
@@ -1053,9 +1068,10 @@
     let okCount = 0;
     for (const file of files) {
       try {
-        toast(`正在导入 ${file.name}…`);
-        const buf = await file.arrayBuffer();
-        const r = await rpc('import_archive', { fileName: file.name, base64: toBase64(buf), mode: 'auto', listMode: selection.listMode, folderMode: selection.folderMode });
+        const r = await withActivity('pack-import', `正在导入 ${file.name}…`, async () => {
+          const buf = await file.arrayBuffer();
+          return await rpc('import_archive', { fileName: file.name, base64: toBase64(buf), mode: 'auto', listMode: selection.listMode, folderMode: selection.folderMode });
+        });
         if (!r.ok) { toast(`${file.name}：${r.error || '导入失败'}`, 'err'); continue; }
         okCount++; toast(r.message || `${file.name} 已导入`, 'ok');
         if (r.warnings && r.warnings.length) toast(`提示：${r.warnings.slice(0, 3).join('；')}${r.warnings.length > 3 ? ` 等 ${r.warnings.length} 项` : ''}`, 'err');
@@ -1066,7 +1082,7 @@
   }
   async function exportPack(mode) {
     $('exportMenu').classList.add('hidden');
-    try { const r = await rpc('export_pack', { mode }); if (!r.ok) throw new Error(r.error || '导出失败'); toast(r.message || '导出完成', 'ok'); }
+    try { const r = await withActivity('pack-export', '正在导出整合包…', () => rpc('export_pack', { mode })); if (!r.ok) throw new Error(r.error || '导出失败'); toast(r.message || '导出完成', 'ok'); }
     catch (e) { showErr(e); }
   }
 
@@ -1300,6 +1316,12 @@
   }
 
   async function browserInstallNexusMod(modId, fileId = null, targetName = null, label = '', opts = {}) {
+    const key = 'nexus-download';
+    beginActivity(key, '正在准备 Nexus 下载…');
+    try { return await browserInstallNexusModCore(modId, fileId, targetName, label, opts); }
+    finally { endActivity(key); }
+  }
+  async function browserInstallNexusModCore(modId, fileId = null, targetName = null, label = '', opts = {}) {
     if (!(await ensureNexusApiKeyForDownload())) return { ok: false, cancelled: true };
     let plan;
     try { plan = await rpc('nexus_prepare_download', { modId, fileId: fileId == null ? null : fileId, targetName: targetName || '' }); }
@@ -1308,7 +1330,7 @@
       if (plan && plan.needKey) { await ensureNexusApiKeyForDownload(); return { ok: false, cancelled: true }; }
       return plan || { ok: false, error: '无法准备 Nexus 下载' };
     }
-    toast(`正在请求 ${plan.modName || label || 'Mod'} 的 Nexus 官方下载链接…`);
+    updateActivity('nexus-download', `正在请求 ${plan.modName || label || 'Mod'} 的 Nexus 官方下载授权…`);
     let r;
     try { r = await rpc('nexus_download_official', { token: plan.token, nxmUrl: '' }); }
     catch (e) { return { ok: false, error: 'Nexus 官方下载请求失败：' + ((e && e.message) ? e.message : String(e)) }; }
@@ -1333,10 +1355,10 @@
       if (!go) return { ok: false, cancelled: true };
       try { await rpc('open_url', { url: r.pageUrlNmm }); }
       catch (e) { return { ok: false, error: '打开浏览器失败：' + ((e && e.message) ? e.message : String(e)) }; }
-      toast('已打开 Nexus Mod 页面，请在页面点击 Mod Manager Download…', 'ok');
+      updateActivity('nexus-download', '等待在浏览器中点击 Mod Manager Download…');
       const nxm = await waitForNxmLink(plan);
       if (!nxm) return { ok: false, error: '等待 Mod Manager Download 回调超时；请确认浏览器允许打开 nxm:// 协议后重试' };
-      toast('已收到 Nexus 下载授权，正在继续下载…');
+      updateActivity('nexus-download', `已收到下载授权，正在下载并安装 ${plan.modName || label || 'Mod'}…`);
       try { r = await rpc('nexus_download_official', { token: plan.token, nxmUrl: nxm }); }
       catch (e) { return { ok: false, error: 'Nexus 下载请求失败：' + ((e && e.message) ? e.message : String(e)) }; }
       if (r && r.ok) return r;
@@ -1349,7 +1371,6 @@
   async function installNexusMod(modId, fileId, name, actionLabel, targetName = null) {
     if (state.nexusBusy) { toast('已有 Nexus 下载任务正在进行，请稍候…'); return false; }
     state.nexusBusy = true;
-    toast(`正在从 Nexus 下载 ${name || 'Mod'}…`);
     try {
       const r = await browserInstallNexusMod(modId, fileId, targetName, name);
       if (r && r.ok) {
@@ -1409,6 +1430,7 @@
     if (state.modUpdatesChecking) { if (manual) toast('正在检查更新，请稍候…'); return; }
     if (!state.status || !state.status.gameDirValid) { if (manual) toast('请先设置正确的游戏目录', 'err'); return; }
     state.modUpdatesChecking = true;
+    beginActivity('nexus-check', manual ? '正在检查 Mod 更新…' : '正在自动检查 Mod 更新…');
     const btn = $('btnCheckModUpdates');
     if (btn) { btn.disabled = true; btn.textContent = '检查中…'; }
     if (!manual && state.view === 'mods') {
@@ -1453,6 +1475,7 @@
         toast(`自动检查：发现 ${r.updateCount} 个 Mod 有可用更新，点击模组页的小框查看`, 'ok');
       }
       if (state.nexusState && state.nexusState.autoInstallUpdates && r.updateCount > 0) {
+        endActivity('nexus-check');
         if (state.nexusState.hasApiKey) await applyModUpdates((r.updates || []).map((u) => u.modName), true);
         else toast('自动更新需要先在 Nexus 页面配置并验证 API Key', 'err');
       }
@@ -1460,6 +1483,7 @@
       if (manual || !opts.silent) showErr(e);
       if (state.view === 'mods') renderModUpdateBanner();
     } finally {
+      endActivity('nexus-check');
       state.modUpdatesChecking = false;
       if (btn) { btn.disabled = false; btn.textContent = '检查更新'; }
     }
@@ -1522,13 +1546,14 @@
       if (!(await ensureNexusApiKeyForDownload())) return false;
     }
     state.nexusBusy = true;
+    beginActivity('nexus-batch-update', `正在更新 ${names.length} 个 Mod…`);
     const pending = [...state.modUpdates];
     const succeeded = []; const failed = [];
     try {
       for (let i = 0; i < names.length; i++) {
         const u = pending.find((x) => x.modName === names[i]);
         if (!u) continue;
-        toast(`正在更新 ${u.nexusName || u.modName}（${i + 1}/${names.length}）：v${u.localVersion} → v${u.latestVersion}…`);
+        updateActivity('nexus-batch-update', `正在更新 ${u.nexusName || u.modName}（${i + 1}/${names.length}）：v${u.localVersion} → v${u.latestVersion}…`);
         try {
           const r = await browserInstallNexusMod(u.modId, null, u.modName, u.nexusName || u.modName);
           if (r && r.ok) succeeded.push(u.modName);
@@ -1549,6 +1574,7 @@
       if (failed.length) toast(`更新失败：${failed.slice(0, 2).map((f) => `${f.name}（${f.error}）`).join('；')}${failed.length > 2 ? ' …' : ''}`, 'err');
       return failed.length === 0;
     } finally {
+      endActivity('nexus-batch-update');
       state.nexusBusy = false;
     }
   }
@@ -1675,7 +1701,7 @@
     */
 
     $('btnCreateBackup').onclick = async () => {
-      try { const r = await rpc('create_backup'); toast(`已创建备份：${r.backup.id}`, 'ok'); await loadBackups(); }
+      try { const r = await withActivity('backup-create', '正在创建备份…', () => rpc('create_backup')); toast(`已创建备份：${r.backup.id}`, 'ok'); await loadBackups(); }
       catch (e) { showErr(e); }
     };
     $('btnBackupsRefresh').onclick = loadBackups;
@@ -1690,7 +1716,7 @@
     $('btnExportDiag').onclick = async () => {
       const btn = $('btnExportDiag'); btn.disabled = true;
       try {
-        const r = await rpc('export_diagnostics');
+        const r = await withActivity('diag-export', '正在导出诊断包…', () => rpc('export_diagnostics'));
         if (!r.ok) throw new Error(r.error || '导出失败');
         toastAction(`诊断包已导出：${r.name || ''}`, '打开所在文件夹', async () => {
           const rr = await rpc('reveal_file', { path: r.path });

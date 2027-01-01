@@ -437,7 +437,14 @@ html[data-theme="plague"] .theme-swatch[data-theme="plague"] .sw-dot, html[data-
 .toast-action { pointer-events: auto; display: flex; align-items: center; gap: 10px; }
 .toast-link { border: 0; padding: 0; background: transparent; color: var(--accent-deep); font: inherit; font-weight: 700; cursor: pointer; white-space: nowrap; text-decoration: underline; text-underline-offset: 3px; }
 .toast-link:hover { color: var(--accent-strong); }
-.toast-link:active { transform: scale(.96); }
+  .toast-link:active { transform: scale(.96); }
+.global-progress { position: fixed; top: 0; left: 0; right: 0; z-index: 500; pointer-events: none; }
+.global-progress.hidden { display: none; }
+.global-progress-track { height: 3px; background: rgba(var(--accent-rgb), .12); overflow: hidden; }
+.global-progress-bar { height: 100%; width: 34%; background: linear-gradient(90deg, transparent, var(--accent-strong), var(--accent-deep), transparent); animation: global-progress-slide 1.35s cubic-bezier(.4, 0, .2, 1) infinite; }
+.global-progress-label { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); max-width: 80vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 6px 14px; border-radius: 999px; background: rgba(255,255,255,.9); border: 1px solid rgba(var(--accent-rgb), .25); box-shadow: var(--shadow-float); color: var(--accent-deep); font-size: 11.5px; font-weight: 700; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+@keyframes global-progress-slide { 0% { transform: translateX(-120%); } 100% { transform: translateX(380%); } }
+@media (prefers-reduced-motion: reduce) { .global-progress-bar { animation-duration: 2.4s; } }
 .modal-root { position: fixed; inset: 0; z-index: 300; background: rgba(22, 32, 52, .30); -webkit-backdrop-filter: blur(10px) saturate(1.1); backdrop-filter: blur(10px) saturate(1.1); display: flex; align-items: center; justify-content: center; animation: fade-in .18s ease both; }
 .modal-box { width: min(430px, calc(100vw - 40px)); background: linear-gradient(165deg, rgba(255,255,255,.98), rgba(255,255,255,.90)); border: 1px solid rgba(255,255,255,.96); border-radius: 26px; padding: 23px 23px 20px; box-shadow: var(--shadow-float); animation: modal-in .26s var(--ease-out) both; }
 .modal-box h3 { margin: 0 0 8px; font-size: 17px; font-weight: 760; letter-spacing: -.02em; color: var(--ink); }

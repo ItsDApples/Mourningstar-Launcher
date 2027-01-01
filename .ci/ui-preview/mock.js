@@ -106,6 +106,10 @@
     if (method === 'nexus_set_key') { previewLoggedIn = true; return { ok: true, keySource: 'dpapi' }; }
     if (method === 'nexus_clear_key') { previewLoggedIn = false; return { ok: true }; }
     if (method === 'nexus_take_nxm_links') return [];
+    if (method === 'export_diagnostics') {
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      return { ok: true, name: 'Mourningstar_diagnostics_20270101_170000.zip', path: 'C:\\Users\\Player\\AppData\\Roaming\\com.itsdapples.mourningstar\\exports\\Mourningstar_diagnostics_20270101_170000.zip' };
+    }
     const previewStorageInfo = { ok: true, dataDir: 'C:\\Users\\Player\\AppData\\Roaming\\com.itsdapples.mourningstar', backupDir: 'C:\\Users\\Player\\AppData\\Roaming\\com.itsdapples.mourningstar\\backups', downloadsDir: 'C:\\Users\\Player\\AppData\\Roaming\\com.itsdapples.mourningstar\\downloads', exportsDir: 'C:\\Users\\Player\\AppData\\Roaming\\com.itsdapples.mourningstar\\exports', backupCount: 6, backupBytes: 186000000, downloadsBytes: 52000000, shaderCacheBytes: 8400000, exportsBytes: 24000000, lastCleanupAt: '2026-12-29T10:00:00', settings: { enabled: true, intervalDays: 7, backupRetentionDays: 30, cacheRetentionDays: 14, backupMaxPerType: 10, backupMaxTotalMb: 2048 } };
     if (method === 'storage_info' || method === 'storage_set_cleanup') return previewStorageInfo;
     if (method === 'storage_cleanup') return { ok: true, ran: true, backupsDeleted: 2, backupFreedBytes: 42000000, cacheDeleted: 0, cacheFreedBytes: 0, storage: previewStorageInfo };
