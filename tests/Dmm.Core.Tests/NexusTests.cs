@@ -192,4 +192,37 @@ public sealed class NexusTests : IDisposable
         Assert.Equal("::1", Workspace.ParseNexusHostsRelay("::1 users.nexusmods.com #S302"));
         Assert.Null(Workspace.ParseNexusHostsRelay("# 127.0.0.1 api.nexusmods.com\n1.2.3.4 api.nexusmods.com\n127.0.0.1 example.com #S302"));
     }
+
+    [Fact]
+    public void CheckInstalledMods_ScansEveryLocalModAndFindsUpdateByName()
+    {
+        var dir = Path.Combine(_game, "mods", "TestModX");
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "TestModX.mod"), "return { version = \"1.0.0\", packages = {} }");
+        var json = JsonDefaults.ToJson(_ws.NexusCheckInstalledMods());
+        Assert.Contains("\"ok\": true", json);
+        Assert.Contains("\"totalMods\": 1", json);
+        Assert.Contains("\"matchedCount\": 1", json);
+        Assert.Contains("\"updateCount\": 1", json);
+        Assert.Contains("\"modName\": \"TestModX\"", json);
+        Assert.Contains("\"localVersion\": \"1.0.0\"", json);
+        Assert.Contains("\"latestVersion\": \"2.0.0\"", json);
+        Assert.Contains("\"modId\": 500", json);
+    }
+
+    [Fact]
+    public void Install_WithTargetName_OverwritesExistingLocalFolderAndTracksIt()
+    {
+        Environment.SetEnvironmentVariable("NEXUS_SESSION_COOKIE", "nexusmods_session=test-session");
+        var dir = Path.Combine(_game, "mods", "MyLocalMod");
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "MyLocalMod.mod"), "old");
+        var json = JsonDefaults.ToJson(_ws.NexusInstallMod(500, null, "MyLocalMod"));
+        Assert.Contains("\"ok\": true", json);
+        Assert.Contains("\"installedName\": \"MyLocalMod\"", json);
+        Assert.True(File.Exists(Path.Combine(dir, "TestModX.mod")));
+        var state = JsonDefaults.ToJson(_ws.GetNexusState());
+        Assert.Contains("\"installedName\": \"MyLocalMod\"", state);
+        Assert.Contains("\"trackedCount\": 1", state);
+    }
 }

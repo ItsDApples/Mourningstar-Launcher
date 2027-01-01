@@ -63,9 +63,17 @@ def main():
             detailTitle: (document.querySelector('.detail-head h3') || {}).textContent || '',
             noteLabel: (document.querySelector('label[for="noteInput"]') || {}).textContent || '',
             toolbarHasDevButtons: !!document.querySelector('.toolbar #btnDepsCheck, .toolbar #btnRebuild'),
+            updateBanner: !document.getElementById('modUpdateBanner').classList.contains('hidden'),
+            updateChips: document.querySelectorAll('.mod-row .mod-update-chip').length,
+            hasCheckUpdatesButton: !!document.querySelector('.toolbar #btnCheckModUpdates'),
             stats: document.getElementById('stats').textContent,
             calls: window.__PREVIEW_CALLS__.slice()
         })""")})
+        # Installed-Mod update dialog: default all checked, version details visible
+        page.locator('#btnOpenModUpdates').click(); page.wait_for_timeout(450)
+        page.screenshot(path=str(out / "15-mod-updates-1180x790.png"))
+        results.append({"shot": "15-mod-updates-1180x790.png", "state": page.evaluate("() => ({ dialog: !!document.querySelector('.update-modal'), items: document.querySelectorAll('.update-item').length, checked: document.querySelectorAll('.update-cb:checked').length, detail: document.querySelectorAll('.update-summary').length, confirmText: document.getElementById('updConfirm').textContent, selectedText: document.getElementById('updateSelectedCount').textContent })")})
+        page.locator('#updCancel').click(); page.wait_for_timeout(200)
         for view, name in [("profiles", "02-profiles-1180x790.png"), ("backups", "03-backups-1180x790.png"), ("logs", "04-logs-1180x790.png"), ("settings", "05-settings-1180x790.png")]:
             page.locator(f'.nav-btn[data-view="{view}"]').click(); page.wait_for_timeout(550)
             if view == "logs":
@@ -75,7 +83,12 @@ def main():
         # Nexus discovery page + file detail modal
         page.locator('.nav-btn[data-view="nexus"]').click(); page.wait_for_timeout(900)
         page.screenshot(path=str(out / "06-nexus-1180x790.png"))
-        results.append({"shot": "06-nexus-1180x790.png", "state": page.evaluate("() => ({ active: (document.querySelector('.view.active') || {}).id, cards: document.querySelectorAll('.nexus-card').length, tracked: document.querySelectorAll('.nexus-update-panel .up-row').length, info: document.getElementById('nexusResultInfo').textContent })")})
+        results.append({"shot": "06-nexus-1180x790.png", "state": page.evaluate("() => ({ active: (document.querySelector('.view.active') || {}).id, cards: document.querySelectorAll('.nexus-card').length, info: document.getElementById('nexusResultInfo').textContent })")})
+        # Auto-update settings is now a modal, not an inline panel
+        page.locator('#btnNexusAutoToggle').click(); page.wait_for_timeout(450)
+        page.screenshot(path=str(out / "16-auto-update-settings-1180x790.png"))
+        results.append({"shot": "16-auto-update-settings-1180x790.png", "state": page.evaluate("() => ({ dialog: !!document.querySelector('.auto-modal'), switches: document.querySelectorAll('.auto-modal .switch').length, autoCheck: document.getElementById('dlgAutoCheck').checked, autoInstall: document.getElementById('dlgAutoInstall').checked, inlinePanelGone: !document.getElementById('nexusAutoPanel') })")})
+        page.locator('#autoCancel').click(); page.wait_for_timeout(200)
         page.locator('.nexus-card [data-nx-detail]').first.click(); page.wait_for_timeout(500)
         page.screenshot(path=str(out / "07-nexus-detail-1180x790.png"))
         results.append({"shot": "07-nexus-detail-1180x790.png", "state": page.evaluate("() => ({ modal: !document.getElementById('modalRoot').classList.contains('hidden'), files: document.querySelectorAll('.nexus-file').length })")})
@@ -124,8 +137,10 @@ def main():
         st = r.get("state", {})
         if st.get("countOn") not in (None, "8"):
             bad.append(r); continue
-        if shot.startswith("01-") and (st.get("detailTitle") != "增强武器信息" or st.get("noteLabel") != "备注" or st.get("toolbarHasDevButtons")): bad.append(r)
-        elif shot.startswith("06-") and (st.get("cards") != 6 or st.get("tracked") != 2): bad.append(r)
+        if shot.startswith("01-") and (st.get("detailTitle") != "增强武器信息" or st.get("noteLabel") != "备注" or st.get("toolbarHasDevButtons") or not st.get("updateBanner") or st.get("updateChips") != 2 or not st.get("hasCheckUpdatesButton")): bad.append(r)
+        elif shot.startswith("15-") and (not st.get("dialog") or st.get("items") != 2 or st.get("checked") != 2 or st.get("detail") != 2 or "更新所选（2）" not in (st.get("confirmText") or "") or "已选择 2 / 2" not in (st.get("selectedText") or "")): bad.append(r)
+        elif shot.startswith("06-") and st.get("cards") != 6: bad.append(r)
+        elif shot.startswith("16-") and (not st.get("dialog") or st.get("switches") != 2 or not st.get("autoCheck") or st.get("autoInstall") or not st.get("inlinePanelGone")): bad.append(r)
         elif shot.startswith("07-") and (not st.get("modal") or st.get("files") != 3): bad.append(r)
         elif shot.startswith("08-") and (st.get("theme") != "rage" or st.get("active") != 1 or st.get("stored") != "rage"): bad.append(r)
         elif shot.startswith("09-") and (st.get("theme") != "rage" or st.get("active") != "view-mods"): bad.append(r)

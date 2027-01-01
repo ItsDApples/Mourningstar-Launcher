@@ -46,7 +46,7 @@
 - **预设差异预览**：应用预设前先显示将启用 / 将停用 / 顺序调整 / 磁盘缺失目录，确认后才写入（写前自动备份）。
 - **崩溃与日志诊断**：解析 `<<crashify-exception>>` 软异常块与原生 Fatal 崩溃上下文，按 `[MOD][名称]` 聚合错误排行，统计疑似被吞掉的引擎错误；可一键导出诊断 ZIP（状态、模组清单、原始日志、分析 JSON、系统信息）；启动进程异常 NTSTATUS 退出码会标记为「疑似崩溃」。
 - **着色器缓存**：复刻官方启动器步骤——启动前调用 `darktide_shader_cache_builder.exe -i bundled_shader_cache.hans -o %APPDATA%\Fatshark\Darktide\shader_cache.hans -device-index 0`；失败只记录、绝不阻止启动。设置页可查看构建器/输入/输出状态并手动校验重建。
-- **Nexus Mods 发现与自动更新**：新增「Nexus」页——**应用内登录**：点击「打开 Nexus 登录窗口」会在应用自己的 WebView2 窗口打开 Nexus 官网，用户登录后自动读取本次 WebView2 会话的 Cookie（DPAPI 加密保存），无需 API Key、无需手动粘贴 Cookie、不读取 Edge/Chrome 数据库；模组搜索/排序/分页/隐藏成人内容走公开网页 GraphQL；模组详情与文件列表、一键下载主文件并导入游戏目录走与 Edge「Nexus Mods 直链工具」同流程的网页会话直链；通过 Nexus 安装的模组写入跟踪表，可检查更新、一键更新全部，并支持「启动时自动检查」「发现更新自动下载安装」与运行期每 6 小时自动检查。会话失效时点「重新登录」刷新，仍取不到直链时打开网页手动下载。详见 [Nexus 集成说明](docs/NEXUS.md)。
+- **Nexus Mods 发现与更新**：新增「Nexus」页——**应用内登录弹窗**：点击「打开 Nexus 登录窗口」会在应用自己的 WebView2 弹窗（不是默认浏览器）打开 Nexus 官网，用户登录后自动读取本次 WebView2 会话的 Cookie（DPAPI 加密保存），无需 API Key、无需手动粘贴 Cookie、不读取 Edge/Chrome 数据库；模组搜索/排序/分页/隐藏成人内容走公开网页 GraphQL；模组详情与文件列表、下载主文件并导入游戏目录走与 Edge「Nexus Mods 直链工具」同流程的网页会话直链。**更新检查在模组管理器页**：检查每个已安装 Mod（已跟踪的用已知 Nexus ModId，未跟踪的按目录名 / 显示名在 Nexus 按同名匹配）并比较本地与最新版本；启动时自动检查、运行期每 6 小时自动检查，发现更新在模组页显示小框并在对应行显示「更新」标记；点击后弹出更新窗口，展示旧版本 → 新版本、作者、更新时间与摘要，勾选要更新的 Mod（默认全选）后逐个下载覆盖安装并备份旧版本。自动更新设置改为弹窗。详见 [Nexus 集成说明](docs/NEXUS.md)。
 - **主题**：全新浅色「流光玻璃」界面（大圆角、柔和阴影、流体动效），设置页可切换原来的六套主题色：深渊绿、欢愉紫、疫病青、愤怒橙、神秘蓝、帝皇金；选择立即生效并记住，不沿用上一轮 Liquid Glass 样式。
 
 ### 尚未移植的原项目高级能力
@@ -56,8 +56,8 @@
 - 更细粒度的预设冲突多步骤向导与上游全部整合包兼容边缘规则。
 - 原生崩溃调用链的完整符号化解析（当前提供崩溃上下文块与错误聚合，不做 dump 文件解析）。
 - 托盘 / 单实例聚焦、更新检查，以及其余原版设置项（着色器缓存详情、自动修补细节）。
-- Nexus 采用应用内 WebView2 登录（不是 OAuth，也不读取系统 Edge/Chrome 会话）；Cookie 过期需在登录窗口重新登录；应用关闭期间不会后台自动更新；若 Nexus 网站改版或触发验证，仍可能只能网页手动下载。
-- Nexus 默认绕过失效的系统代理；自动识别 Windows hosts 中指向本机的 Nexus 中转（如 SteamCommunity 302 / S302 的 `#S302` 条目）并显式走该回环中转，保留原域名 SNI/Host；需要 HTTP 代理时设置环境变量 `DMM_NEXUS_PROXY=http://127.0.0.1:端口` 或 `DMM_NEXUS_USE_SYSTEM_PROXY=1`。
+- Nexus 采用应用内 WebView2 登录弹窗（不是 OAuth，也不是默认浏览器；与 Edge/Chrome 会话隔离，需要在弹窗里登录一次）；Cookie 过期需点「重新登录」；应用关闭期间不会后台检查或更新；若 Nexus 网站改版或触发验证，仍可能只能手动下载。
+- 后端默认绕过失效的系统代理并自动识别 Windows hosts 中指向本机的 Nexus 中转（如 SteamCommunity 302 / S302 的 `#S302` 条目），显式走该回环中转并保留原域名 SNI/Host；登录弹窗使用应用自己的 WebView2 与 hosts 解析。需要 HTTP 代理时设置 `DMM_NEXUS_PROXY=http://127.0.0.1:端口` 或 `DMM_NEXUS_USE_SYSTEM_PROXY=1`。
 
 ## 构建
 

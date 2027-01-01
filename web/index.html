@@ -18,6 +18,7 @@
         <button class="nav-btn active" data-view="mods" title="模组">
           <svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/></svg>
           <span>模组</span>
+          <span id="modsNavBadge" class="nav-badge hidden">0</span>
         </button>
         <button class="nav-btn" data-view="profiles" title="预设">
           <svg viewBox="0 0 24 24"><path d="M4 7h8M15.5 7H20M4 17h2M9.5 17H20"/><circle cx="13.7" cy="7" r="1.9"/><circle cx="7.7" cy="17" r="1.9"/></svg>
@@ -76,6 +77,7 @@
         <section class="view active" id="view-mods">
           <div id="dmfBanner" class="dmf-banner hidden"></div>
           <div id="depsBar" class="deps-bar hidden"></div>
+          <div id="modUpdateBanner" class="mod-update-box hidden"></div>
           <div class="toolbar">
             <div class="search-box">
               <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
@@ -97,6 +99,7 @@
                 </div>
               </div>
               <button id="btnRefresh" class="btn">刷新</button>
+              <button id="btnCheckModUpdates" class="btn accent" title="通过 Nexus 检查每个已安装 Mod 是否有新版本">检查更新</button>
               <span class="toolbar-sep"></span>
               <button id="btnDiscard" class="btn" disabled>撤销</button>
               <button id="btnSave" class="btn primary" disabled>
@@ -193,13 +196,13 @@
           <div id="nexusLoginBox" class="nexus-setup hidden">
             <div class="row-icon big"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6"/><path d="M3.6 12h16.8M12 3.4c2.6 2.3 4 5.3 4 8.6s-1.4 6.3-4 8.6M12 3.4C9.4 5.7 8 8.7 8 12s1.4 6.3 4 8.6"/></svg></div>
             <h3>登录 Nexus Mods</h3>
-            <p class="muted">点击下方按钮会在应用自己的浏览器窗口中打开 Nexus 官网。请在该窗口里登录你的账号；登录成功后应用会自动读取本次登录会话并加密保存在本机，用来搜索、下载与自动更新模组。不再需要 API Key，也不需要手动复制 Cookie。</p>
+            <p class="muted">点击下方按钮会弹出应用自己的 Nexus 登录窗口（不打开默认浏览器）。请在该窗口里登录你的账号；登录成功后应用会自动读取本次登录会话并加密保存在本机，用来搜索、下载与更新 Mod。</p>
             <div class="field-row">
               <button id="btnNexusLoginStart" class="btn primary">打开 Nexus 登录窗口</button>
               <button id="btnNexusReadCookie" class="btn accent">我已登录，读取会话</button>
               <span id="nexusLoginStatus" class="muted small"></span>
             </div>
-            <p class="muted small">网页直链流程参考 Edge「Nexus Mods 直链工具」：登录会话只用于向 Nexus 文件页请求直链并在同域下载，Cookie 经 Windows DPAPI 加密保存。登录窗口使用应用自己的 WebView2 会话，不读取你 Edge/Chrome 的 Cookie 数据库或浏览器配置。仅用于下载你有权访问的文件；会话过期时点「重新登录」即可刷新。</p>
+            <p class="muted small">登录窗口使用应用自己的 WebView2 会话，不读取 Edge/Chrome 的 Cookie 数据库，因此需要在弹窗里登录一次；Cookie 经 Windows DPAPI 加密保存，只用于获取你有权下载文件的网页直链。会话过期时点「重新登录」即可刷新。</p>
           </div>
           <div id="nexusMain" class="nexus-main hidden">
             <div class="nexus-head">
@@ -208,18 +211,10 @@
                 <span id="nexusSyncInfo" class="muted small"></span>
               </div>
               <div class="btn-row">
-                <button id="btnNexusCheck" class="btn accent">检查更新</button>
-                <button id="btnNexusAutoUpdate" class="btn">更新全部</button>
                 <button id="btnNexusAutoToggle" class="btn">自动更新设置</button>
                 <button id="btnNexusLogin" class="btn accent">重新登录</button>
               </div>
             </div>
-            <div id="nexusAutoPanel" class="auto-panel hidden">
-              <label class="check-label"><input id="nexusAutoCheck" type="checkbox"> 启动应用时自动检查已安装模组的更新</label>
-              <label class="check-label"><input id="nexusAutoInstall" type="checkbox"> 发现更新后自动下载并安装（无需确认）</label>
-              <span class="muted small">检测到有新版本时会自动更新；需要应用保持运行且 Nexus 登录会话有效。</span>
-            </div>
-            <div id="nexusUpdatePanel" class="nexus-update-panel hidden"></div>
             <div class="nexus-toolbar">
               <div class="search-box nexus-search">
                 <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>

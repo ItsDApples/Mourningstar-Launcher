@@ -557,7 +557,7 @@ query ModDetail($modId: ID!, $gameId: ID!) {
         catch (Exception ex) { error = "网页会话直链失败：" + ex.Message; return false; }
     }
 
-    public object NexusInstallMod(int modId, int? fileId = null)
+    public object NexusInstallMod(int modId, int? fileId = null, string? targetName = null)
     {
         if (!GameDirValid) return new { ok = false, error = "请先设置正确的游戏目录" };
         if (IsGameRunning()) return new { ok = false, error = "游戏运行中，mod 写操作已锁定；请先关闭游戏" };
@@ -628,10 +628,12 @@ query ModDetail($modId: ID!, $gameId: ID!) {
             File.Move(tmpPath, diskPath, true);
             var bytes = File.ReadAllBytes(diskPath);
             var tracking = LoadNexusTracking();
-            var existing = tracking.FirstOrDefault(t => t.ModId == modId);
-            var targetName = existing?.InstalledName;
+            var explicitTarget = string.IsNullOrWhiteSpace(targetName) ? null : targetName.Trim();
+            var existing = tracking.FirstOrDefault(t => t.ModId == modId)
+                ?? (explicitTarget != null ? tracking.FirstOrDefault(t => t.InstalledName.Equals(explicitTarget, StringComparison.OrdinalIgnoreCase)) : null);
+            var effectiveTarget = explicitTarget ?? existing?.InstalledName;
             object importResult;
-            try { importResult = ImportArchive(diskName, bytes, "merge", string.IsNullOrWhiteSpace(targetName) ? null : targetName); }
+            try { importResult = ImportArchive(diskName, bytes, "merge", string.IsNullOrWhiteSpace(effectiveTarget) ? null : effectiveTarget); }
             catch (Exception ex) { return new { ok = false, error = "导入失败：" + ex.Message, downloadedFile = diskPath }; }
             var importJson = JsonDefaults.ToJson(importResult);
             bool importOk; string importError = ""; string? importedMod = null;
@@ -643,10 +645,11 @@ query ModDetail($modId: ID!, $gameId: ID!) {
                 if (ir.TryGetProperty("mod", out var mm) && mm.ValueKind == JsonValueKind.String) importedMod = mm.GetString();
             }
             if (!importOk) return new { ok = false, error = importError, downloadedFile = diskPath, modId };
-            var installedName = !string.IsNullOrWhiteSpace(importedMod) ? importedMod! : !string.IsNullOrWhiteSpace(targetName) ? targetName! : SafeFileName(modName);
+            var installedName = !string.IsNullOrWhiteSpace(effectiveTarget) ? effectiveTarget! : !string.IsNullOrWhiteSpace(importedMod) ? importedMod! : SafeFileName(modName);
             var now = IsoNow();
             var wasUpdate = existing != null;
             if (existing == null) { existing = new NexusTrackedMod { ModId = modId }; tracking.Add(existing); }
+            existing.ModId = modId;
             existing.Name = modName; existing.Author = author; existing.Summary = summary; existing.PictureUrl = picture; existing.PageUrl = pageUrl;
             existing.Version = version.Length > 0 ? version : chosenVersion;
             existing.LatestVersion = existing.Version; existing.FileId = chosenId; existing.FileName = chosenName;
@@ -661,6 +664,119 @@ query ModDetail($modId: ID!, $gameId: ID!) {
             };
         }
         catch (Exception ex) { return new { ok = false, error = "Nexus 下载/安装失败：" + ex.Message }; }
+    }
+
+    private static int NexusInt(JsonElement e, string name)
+    {
+        if (!e.TryGetProperty(name, out var v)) return 0;
+        if (v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var n)) return n;
+        if (v.ValueKind == JsonValueKind.String && int.TryParse(v.GetString(), out var s)) return s;
+        return 0;
+    }
+
+    private static string NormalizeNexusName(string? s)
+    {
+        if (string.IsNullOrWhiteSpace(s)) return "";
+        var sb = new StringBuilder();
+        foreach (var c in s.ToLowerInvariant()) if (char.IsLetterOrDigit(c)) sb.Append(c);
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// 检查模组管理器里的每一个已安装 Mod（不只看通过本应用安装的追踪列表）：
+    /// 优先用已知 Nexus ModId；未知的按本地目录名 / 显示名在 Nexus 搜索同名条目，再比较本地版本与 Nexus 最新版本。
+    /// </summary>
+    public object NexusCheckInstalledMods()
+    {
+        var mods = ScanMods().Where(m => !m.Missing).OrderBy(m => m.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        var tracking = LoadNexusTracking();
+        var updates = new List<object>();
+        var matched = new List<object>();
+        var unmatched = new List<object>();
+        var failed = new List<object>();
+        var now = IsoNow();
+        var trackingDirty = false;
+        foreach (var m in mods)
+        {
+            var nexusModId = 0; var remoteName = ""; var remoteVersion = ""; var remoteAuthor = ""; var summary = ""; var picture = ""; var updatedAt = "";
+            var found = false;
+            var tr = tracking.FirstOrDefault(t => t.InstalledName.Equals(m.Name, StringComparison.OrdinalIgnoreCase));
+            if (tr != null && TryFetchNexusDetail(tr.ModId, out var knownMod, out _, out _, out _))
+            {
+                nexusModId = NexusInt(knownMod, "modId"); if (nexusModId == 0) nexusModId = tr.ModId;
+                remoteName = NexusStr(knownMod, "name"); remoteVersion = NexusStr(knownMod, "version"); remoteAuthor = NexusStr(knownMod, "author");
+                summary = NexusStr(knownMod, "summary"); picture = NexusStr(knownMod, "pictureUrl"); updatedAt = NexusStr(knownMod, "updatedAt");
+                found = true;
+            }
+            else
+            {
+                var targetNames = new HashSet<string>(StringComparer.Ordinal);
+                var n1 = NormalizeNexusName(m.Name); var n2 = NormalizeNexusName(m.DisplayName);
+                if (n1.Length > 0) targetNames.Add(n1);
+                if (n2.Length > 0) targetNames.Add(n2);
+                var terms = new List<string> { m.Name };
+                if (!string.IsNullOrWhiteSpace(m.DisplayName) && !m.DisplayName.Equals(m.Name, StringComparison.OrdinalIgnoreCase)) terms.Add(m.DisplayName);
+                string lastError = "";
+                foreach (var term in terms)
+                {
+                    try
+                    {
+                        using var sdoc = JsonDocument.Parse(JsonDefaults.ToJson(NexusSearch(term, "relevance", "DESC", 0, 10, false)));
+                        var sr = sdoc.RootElement;
+                        if (!sr.TryGetProperty("ok", out var sok) || sok.ValueKind != JsonValueKind.True)
+                        {
+                            lastError = sr.TryGetProperty("error", out var se) ? (se.GetString() ?? "Nexus 搜索失败") : "Nexus 搜索失败";
+                            continue;
+                        }
+                        if (!sr.TryGetProperty("nodes", out var nodes) || nodes.ValueKind != JsonValueKind.Array) continue;
+                        foreach (var candidate in nodes.EnumerateArray())
+                        {
+                            var candName = NexusStr(candidate, "name");
+                            if (!targetNames.Contains(NormalizeNexusName(candName))) continue;
+                            nexusModId = NexusInt(candidate, "modId"); remoteName = candName; remoteVersion = NexusStr(candidate, "version");
+                            remoteAuthor = NexusStr(candidate, "author"); summary = NexusStr(candidate, "summary"); picture = NexusStr(candidate, "pictureUrl"); updatedAt = NexusStr(candidate, "updatedAt");
+                            found = true; break;
+                        }
+                        if (found) break;
+                    }
+                    catch (Exception ex) { lastError = ex.Message; }
+                }
+                if (!found && !string.IsNullOrWhiteSpace(lastError))
+                {
+                    failed.Add(new { modName = m.Name, error = lastError });
+                    continue;
+                }
+            }
+            if (!found || nexusModId <= 0)
+            {
+                unmatched.Add(new { modName = m.Name, displayName = m.DisplayName, localVersion = m.Version, reason = "Nexus 上未找到同名 Mod" });
+                continue;
+            }
+            var cmp = string.IsNullOrWhiteSpace(m.Version) || string.IsNullOrWhiteSpace(remoteVersion) ? -999 : CompareVersions(remoteVersion, m.Version);
+            var status = string.IsNullOrWhiteSpace(remoteVersion) ? "unknown" : string.IsNullOrWhiteSpace(m.Version) ? "unknown" : cmp > 0 ? "update" : cmp == 0 ? "latest" : "local_newer";
+            var isUpdate = status == "update";
+            var item = new
+            {
+                modName = m.Name, displayName = m.DisplayName, localVersion = m.Version, modId = nexusModId, nexusName = remoteName,
+                latestVersion = remoteVersion, author = remoteAuthor, summary, updatedAt, pictureUrl = picture,
+                pageUrl = $"{NexusWebBase}/{NexusDomain}/mods/{nexusModId}", status, updateAvailable = isUpdate,
+            };
+            matched.Add(item);
+            if (isUpdate) updates.Add(item);
+            if (tr != null)
+            {
+                tr.LatestVersion = remoteVersion; tr.UpdateAvailable = isUpdate; tr.LastChecked = now;
+                if (!string.IsNullOrWhiteSpace(remoteName)) tr.Name = remoteName;
+                trackingDirty = true;
+            }
+        }
+        if (trackingDirty) SaveNexusTracking(tracking);
+        var (cookie, _) = GetNexusCookieInfo();
+        return new
+        {
+            ok = true, checkedAt = now, totalMods = mods.Count, matchedCount = matched.Count, updateCount = updates.Count,
+            updates, matched, unmatched, failed, needLogin = cookie == null,
+        };
     }
 
     public object NexusCheckUpdates()

@@ -14,19 +14,20 @@
 3. **详情与文件**：点击「详情 / 文件」加载完整描述（BBCode → 纯文本）与 `modFiles` 列表，可按文件下载；默认「下载主文件」选择最新的 MAIN 分类文件，跳过 ARCHIVED / OLD / DELETED。
 4. **下载并安装**：只通过应用内登录得到的网页会话获取直链（官方 API Key / REST v1 直链已删除）→ 流式下载到 `<数据目录>/downloads/<模组>-<fileId>.<扩展名>` → 复用 C# 导入器解压并安装到游戏 `mods/`（已有版本先自动备份）。
 5. **自动更新**：
-   - 安装成功后写入 `nexus_tracking.json`（modId、已安装版本、最新版本、fileId、本地目录名等）。
-   - 检查更新时逐项拉取 GraphQL `mod.version`，按数字段比较版本；只提示比已安装版本更新的版本。
-   - 可手动「更新全部」，也可开启「启动时自动检查」「发现更新后自动下载并安装」；应用运行期间每 6 小时还会自动检查一次。启动时与周期检查由前端调度，C# 后端执行实际检查/更新；应用未运行时不更新。
-   - 更新时强制导入到已跟踪的本地目录名，避免压缩包顶层目录改名产生重复 mod；写前照常自动备份。
+   - 模组管理器工具栏的「检查更新」调用 `nexus_check_installed`，扫描**所有已安装 Mod**（`ScanMods()`，含未启用和未通过本应用安装的 Mod）：已跟踪的 Mod 直接使用已知 `ModId` 拉取详情；未知的 Mod 用本地目录名 / 显示名在 Nexus 按规范化同名匹配，找到后取 `mod.version` 并按数字段与本地 `.mod` 版本比较。
+   - 启动时自动检查（`autoCheckOnStart`，默认开），应用运行期间每 6 小时自动检查；结果直接进入模组页：有更新时顶部显示可点击小框「发现 N 个 Mod 有可用更新」，对应 Mod 行显示「更新」标记。
+   - 点击小框/标记打开**更新弹窗**：每个更新显示当前版本 → 最新版本、作者、更新时间与摘要，默认全选；可取消勾选，点「更新所选」后逐个通过网页会话直链下载并覆盖安装到本地目录名（`targetName`），写前自动备份旧版本；也可在每个条目打开 Nexus 页面查看完整更新说明。
+   - 「自动更新设置」也是弹窗：启动时自动检查、发现更新自动下载并安装（默认关闭；开启后启动检查有更新且已有登录会话时跳过询问直接更新全部）。游戏未运行且登录会话有效时才能自动安装。
+   - 对没有本地版本号或 Nexus 未找到同名条目的 Mod，分别标为未知 / 未匹配，不会猜测更新。
 6. **网页会话直链**：应用以登录会话 GET `https://www.nexusmods.com/warhammer40kdarktide/mods/{id}?tab=files` 解析 `game_id`，再 POST `https://www.nexusmods.com/Core/Libs/Common/Managers/Downloads?GenerateDownloadUrl`（`fid`、`game_id`，`X-Requested-With: XMLHttpRequest`，带 Cookie 与 Referer）取得 JSON `url`，下载时携带同一会话与 Referer。与 Edge 扩展原理一致，因此普通账号也可在应用内直接下载（前提：用户自己的账号已登录且有权下载该文件、会话未过期、未触发额外验证）。Cookie 经 Windows DPAPI 加密保存，不上传、不回显；只接受 `nexusmods.com` / `nexus-cdn.com` 域名下 HTTPS 直链。若取不到直链（会话过期/要求登录/触发验证等），返回 `requiresManual: true` 与文件页地址并打开浏览器供手动下载；点「重新登录」可刷新会话。
 
 ## 安全与边界
 
 - 只保存网页会话 Cookie 的 DPAPI 密文；UI 不提供回显。旧版 `nexus_key.dat` 会在启动时清理。Cookie 只用于用户本人已登录 Nexus 会话的直链生成及同域下载，不会发送给第三方域名。登录窗口是应用自己的 WebView2 窗口，与 Edge/Chrome 个人配置隔离。
 - GraphQL 仅用于只读搜索/详情；不会自动 endorse、上传或修改 Nexus 账号数据。
-- 自动更新只更新**通过本页面下载安装并处于跟踪列表**的模组；手动放到 `mods/` 的旧模组不会强行猜测 Nexus 对应关系。
+- 更新检查覆盖所有已安装 Mod；已知跟踪的直接使用 ModId，未跟踪的按规范化同名匹配，未匹配或本地版本未知的不会列为可用更新；更新时以用户勾选为准（默认全选），并在写入前备份。
 - 游戏运行中安装/更新会被后端的运行锁拒绝；取消跟踪只移除记录，不删除本地模组。
 - 下载文件名做安全化，导入沿用防 Zip Slip 校验；被替换的模组与清单均先备份。
 - Nexus 网页接口可用性由 Nexus Mods 决定；本功能需要联网，本仓库 CI 使用注入的假 HTTP handler 做离线单元测试，不访问 Nexus 账号服务。
 - 网页会话直链与 Edge 扩展同流程，直链有时效性；会话过期时点「重新登录」刷新。自动化可能受 Nexus 网站改版/风控影响；本实现不绕过登录、Premium 或任何访问控制，只自动化用户本人已登录会话的网页下载流程。
-- **网络代理与 hosts 中转**：后端 HttpClient 与登录窗口默认绕过系统代理（解决 `127.0.0.1:7890` 等本地代理未启动导致的「目标计算机积极拒绝」）。后端还会读取 Windows `hosts`：若发现 Nexus 域名指向回环地址（例如 SteamCommunity 302 / S302 写入的 `127.0.0.1 api-router.nexusmods.com #S302` 等条目），会显式把 TCP 连接发到该回环中转地址（端口 443），同时保留原域名的 Host 与 TLS SNI，并使用 Windows 受信任证书校验 S302 根证书。若所在网络需要 HTTP 代理而非 hosts 中转，可在启动应用前设置 `DMM_NEXUS_PROXY=http://127.0.0.1:你的端口`，或 `DMM_NEXUS_USE_SYSTEM_PROXY=1` 沿用系统代理；只设置一个即可。
+- **网络代理与 hosts 中转**：后端 HttpClient 默认绕过系统代理（解决 `127.0.0.1:7890` 等本地代理未启动导致的「目标计算机积极拒绝」），并读取 Windows `hosts`：若发现 Nexus 域名指向回环地址（例如 SteamCommunity 302 / S302 写入的 `127.0.0.1 api-router.nexusmods.com #S302` 等条目），会显式把 TCP 连接发到该回环中转地址（端口 443），同时保留原域名的 Host 与 TLS SNI，并使用 Windows 受信任证书校验 S302 根证书。登录弹窗是应用自己的 WebView2 窗口，与主窗口共用同一 WebView2 环境选项（不附加不同的 `--proxy-server` 参数，避免 Windows HRESULT 0x8007139F）；它使用系统 hosts 解析并走 S302 中转，不打开默认浏览器。若所在网络需要 HTTP 代理而非 hosts 中转，可在启动应用前设置 `DMM_NEXUS_PROXY=http://127.0.0.1:你的端口`，或 `DMM_NEXUS_USE_SYSTEM_PROXY=1` 沿用系统代理；只设置一个即可。

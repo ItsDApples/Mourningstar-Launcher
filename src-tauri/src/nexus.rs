@@ -5,28 +5,21 @@ use serde_json::Value;
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 
 #[tauri::command]
-pub async fn nexus_login(app: AppHandle) -> Result<bool, String> {
+pub fn nexus_login(app: AppHandle) -> Result<bool, String> {
     if let Some(win) = app.get_webview_window("nexus-login") {
         let _ = win.show();
         let _ = win.set_focus();
         return Ok(true);
     }
     let url = url::Url::parse("https://www.nexusmods.com/").map_err(|e| e.to_string())?;
-    let mut builder = WebviewWindowBuilder::new(&app, "nexus-login", WebviewUrl::External(url))
+    // 注意：不要在第二个 WebView2 窗口上设置不同的 additional_browser_args。
+    // 主窗口与登录窗口必须共用同一套 WebView2 环境选项，否则 Windows 可能返回
+    // HRESULT 0x8007139F（组或资源的状态不正确）。网络代理由后端及 hosts 中转处理。
+    WebviewWindowBuilder::new(&app, "nexus-login", WebviewUrl::External(url))
         .title("登录 Nexus Mods · 登录完成后回到主窗口")
         .inner_size(1080.0, 780.0)
         .min_inner_size(760.0, 560.0)
-        .center();
-    // 默认绕过系统代理，避免 Windows 中失效的本地代理（如 127.0.0.1:7890）阻断登录页；
-    // 可通过 DMM_NEXUS_PROXY=http://host:port 显式代理，或 DMM_NEXUS_USE_SYSTEM_PROXY=1 使用系统代理。
-    let explicit_proxy = std::env::var("DMM_NEXUS_PROXY").unwrap_or_default();
-    let use_system_proxy = std::env::var("DMM_NEXUS_USE_SYSTEM_PROXY").unwrap_or_default() == "1";
-    if !explicit_proxy.trim().is_empty() {
-        builder = builder.additional_browser_args(&format!("--proxy-server={}", explicit_proxy.trim()));
-    } else if !use_system_proxy {
-        builder = builder.additional_browser_args("--no-proxy-server");
-    }
-    builder
+        .center()
         .build()
         .map_err(|e| format!("打开登录窗口失败: {e}"))?;
     Ok(true)
