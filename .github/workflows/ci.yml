@@ -126,7 +126,7 @@ jobs:
           "Artifact (installer + docs + checksums, no duplicate archive): $totalMb MB" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
 
       - name: Upload Windows build
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: mourningstar-windows-${{ github.run_number }}
           path: dist-ci/

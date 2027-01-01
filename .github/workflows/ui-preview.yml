@@ -31,7 +31,7 @@ jobs:
       - name: Render mock-data screenshots
         shell: pwsh
         run: python .ci/ui-preview/preview.py --out ui-preview-shots
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: dmm-next-ui-preview-${{ github.run_number }}
