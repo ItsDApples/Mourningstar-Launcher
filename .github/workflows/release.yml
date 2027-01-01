@@ -85,3 +85,13 @@ jobs:
           name: mourningstar-release-${{ github.ref_name }}
           path: release-files/
           if-no-files-found: error
+
+  website:
+    name: Refresh website and update API
+    needs: release
+    if: needs.release.result == 'success' && startsWith(github.ref, 'refs/tags/')
+    uses: ./.github/workflows/pages.yml
+    permissions:
+      contents: read
+      pages: write
+      id-token: write

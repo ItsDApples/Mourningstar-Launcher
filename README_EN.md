@@ -1,5 +1,7 @@
 [English](README_EN.md) | [简体中文](README.md)
 
+**Website & docs:** [itsdapples.github.io/Mourningstar-Launcher](https://itsdapples.github.io/Mourningstar-Launcher/) · **Launcher update API:** [docs/API.md](docs/API.md)
+
 # Mourningstar Launcher
 
 **Mourningstar-Launcher** — a Windows launcher and Mod manager for *Warhammer 40,000: Darktide*.
@@ -100,6 +102,7 @@ Mourningstar_v<version>_x64-setup.exe
 | [Building & Releasing](docs/BUILDING.md) | Local build, dependencies, CI / Release flow and versioning steps |
 | [Legal & Disclaimer](docs/LEGAL.md) | Unofficial notice, usage risks, disclaimer, upstream and third-party attribution |
 | [Third-Party Licenses](THIRD_PARTY_LICENSES.md) | Licenses for DMF, dtkit-patch, dt-mod-autopatch and other components |
+| [Launcher Update API](docs/API.md) | Static update feed contract for launchers: fields, examples and check flow |
 
 ## Building
 

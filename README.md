@@ -1,5 +1,7 @@
 [English](README_EN.md) | **简体中文**
 
+**官网与文档**：[itsdapples.github.io/Mourningstar-Launcher](https://itsdapples.github.io/Mourningstar-Launcher/) · **启动器更新 API**：[docs/zh-CN/API.md](docs/zh-CN/API.md)
+
 # 哀星启动器 · Mourningstar
 
 **Mourningstar-Launcher** — 《Warhammer 40,000: Darktide》的启动器与 Mod 管理器。
@@ -100,6 +102,7 @@ Mourningstar_v<版本>_x64-setup.exe
 | [构建与发布](docs/zh-CN/BUILDING.md) | 本地构建、依赖、CI / Release 流程与版本发布步骤（[English](docs/BUILDING.md)） |
 | [法律声明与免责声明](docs/zh-CN/LEGAL.md) | 非官方声明、使用风险、免责声明、上游与第三方归属（[English](docs/LEGAL.md)） |
 | [第三方组件许可证](docs/zh-CN/THIRD_PARTY_LICENSES.md) | DMF、dtkit-patch、dt-mod-autopatch 等组件许可（[English](THIRD_PARTY_LICENSES.md)） |
+| [启动器更新 API](docs/zh-CN/API.md) | 网站侧静态更新接口的字段、示例与检查流程（[English](docs/API.md)） |
 
 ## 构建
 
