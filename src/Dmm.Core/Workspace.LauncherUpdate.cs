@@ -10,6 +10,7 @@ public sealed partial class Workspace
 {
     private const string LauncherUpdateApi = "https://itsdapples.github.io/Mourningstar-Launcher/api/v1/latest.json";
     public HttpMessageHandler? UpdateHandler { get; set; }
+    public string? UpdateCountryCodeOverride { get; set; }
 
     private sealed class LauncherReleaseInfo
     {
@@ -79,6 +80,33 @@ public sealed partial class Workspace
         return client;
     }
 
+    private string DetectLauncherUpdateCountryCode()
+    {
+        if (!string.IsNullOrWhiteSpace(UpdateCountryCodeOverride))
+        {
+            var overridden = UpdateCountryCodeOverride.Trim().ToUpperInvariant();
+            if (Regex.IsMatch(overridden, "^[A-Z]{2}$")) return overridden;
+        }
+        if (UpdateHandler != null) return "";
+        foreach (var url in new[] { "https://api.country.is/", "https://ipwho.is/" })
+        {
+            try
+            {
+                using var client = CreateLauncherUpdateClient(TimeSpan.FromSeconds(3));
+                using var resp = client.GetAsync(url).GetAwaiter().GetResult();
+                if (!resp.IsSuccessStatusCode) continue;
+                var text = resp.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+                using var doc = JsonDocument.Parse(text);
+                var code = UpdateStr(doc.RootElement, "country");
+                if (string.IsNullOrWhiteSpace(code)) code = UpdateStr(doc.RootElement, "country_code");
+                code = code.Trim().ToUpperInvariant();
+                if (Regex.IsMatch(code, "^[A-Z]{2}$")) return code;
+            }
+            catch { /* 尝试下一个 IP 地区服务 */ }
+        }
+        return "";
+    }
+
     /// <summary>按 Mourningstar Launcher 更新 API（schemaVersion 1）检查最新正式版本。</summary>
     public object CheckLauncherUpdate()
     {
@@ -135,6 +163,9 @@ public sealed partial class Workspace
             };
             lock (_launcherUpdateGate) _launcherUpdateInfo = info;
             var available = CompareVersions(version, current) > 0;
+            var countryCode = available ? DetectLauncherUpdateCountryCode() : "";
+            var inChinaRegion = countryCode is "CN" or "HK" or "MO" or "TW";
+            var useAccelerated = available && inChinaRegion && !string.IsNullOrWhiteSpace(info.AcceleratedUrl);
             return new
             {
                 ok = true, currentVersion = current, latestVersion = version, available,
@@ -142,6 +173,8 @@ public sealed partial class Workspace
                 publishedAt = info.PublishedAt, releaseUrl = info.ReleaseUrl, releaseNotes = info.ReleaseNotes,
                 releaseNotesUrl = info.ReleaseNotesUrl, generatedAt = UpdateStr(root, "generatedAt"),
                 download = new { name = fileName, size, sha256 = sha, directUrl, acceleratedUrl },
+                countryCode, useAccelerated,
+                downloadRoute = useAccelerated ? "accelerated" : "direct",
                 checkedAt = IsoNow(),
             };
         }

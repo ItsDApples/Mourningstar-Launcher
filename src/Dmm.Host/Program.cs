@@ -60,6 +60,44 @@ internal static class Program
         }
     }
 
+    private static readonly object LauncherUpdateJobGate = new();
+    private static long _launcherUpdateJobCounter;
+    private static NexusCheckJob _launcherUpdateJob = new();
+
+    private static object StartLauncherUpdateCheck(Workspace ws)
+    {
+        long jobId;
+        lock (LauncherUpdateJobGate)
+        {
+            if (_launcherUpdateJob.Running)
+                return new { ok = true, started = false, running = true, jobId = _launcherUpdateJob.JobId };
+            jobId = ++_launcherUpdateJobCounter;
+            _launcherUpdateJob = new NexusCheckJob { JobId = jobId, Running = true };
+        }
+        _ = Task.Run(() =>
+        {
+            object? result = null;
+            string? error = null;
+            try { result = ws.CheckLauncherUpdate(); }
+            catch (Exception ex) { error = ex.Message; }
+            lock (LauncherUpdateJobGate)
+            {
+                _launcherUpdateJob.Running = false;
+                _launcherUpdateJob.Result = result;
+                _launcherUpdateJob.Error = error;
+            }
+        });
+        return new { ok = true, started = true, running = true, jobId };
+    }
+
+    private static object LauncherUpdateCheckStatus()
+    {
+        lock (LauncherUpdateJobGate)
+        {
+            return new { ok = true, jobId = _launcherUpdateJob.JobId, running = _launcherUpdateJob.Running, result = _launcherUpdateJob.Result, error = _launcherUpdateJob.Error };
+        }
+    }
+
     [STAThread]
     private static int Main(string[] args)
     {
@@ -218,6 +256,8 @@ internal static class Program
         "nexus_check_installed_start" => StartNexusCheck(ws),
         "nexus_check_installed_status" => NexusCheckStatus(),
         "launcher_update_check" => ws.CheckLauncherUpdate(),
+        "launcher_update_check_start" => StartLauncherUpdateCheck(ws),
+        "launcher_update_check_status" => LauncherUpdateCheckStatus(),
         "launcher_update_download_start" => ws.StartLauncherUpdateDownload(Bool(p, "accelerated", false)),
         "launcher_update_download_status" => ws.GetLauncherUpdateDownloadStatus(),
         "launcher_update_install" => ws.InstallLauncherUpdate(),

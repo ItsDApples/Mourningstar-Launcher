@@ -610,10 +610,14 @@ public sealed class WorkspaceTests : IDisposable
             },
         });
         _ws.UpdateHandler = new FakeLauncherUpdateHandler(api, bytes);
+        _ws.UpdateCountryCodeOverride = "CN";
         var checkedJson = JsonDefaults.ToJson(_ws.CheckLauncherUpdate());
         Assert.Contains("\"ok\": true", checkedJson);
         Assert.Contains("\"available\": true", checkedJson);
         Assert.Contains("\"latestVersion\": \"9.9.9\"", checkedJson);
+        Assert.Contains("\"countryCode\": \"CN\"", checkedJson);
+        Assert.Contains("\"useAccelerated\": true", checkedJson);
+        Assert.Contains("\"downloadRoute\": \"accelerated\"", checkedJson);
         var started = JsonDefaults.ToJson(_ws.StartLauncherUpdateDownload(false));
         Assert.Contains("\"started\": true", started);
         string statusJson = "";
