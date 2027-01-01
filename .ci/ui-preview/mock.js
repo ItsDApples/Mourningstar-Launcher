@@ -29,13 +29,13 @@
     M('Dark Cache Collector', '暗色缓存收集', '1.0.0', 'Local Author', false, null, {}),
   ];
   const status = {
-    app: 'Darktide Mod Manager', version: '0.1.0', engine: 'Tauri 2 + C#/.NET 8',
+    app: '哀星启动器', version: '0.1.2', engine: 'Tauri 2 + C#/.NET 8',
     gameDir: 'D:\\SteamLibrary\\steamapps\\common\\Warhammer 40,000 Darkside', gameDirValid: true,
     modsDir: 'D:\\SteamLibrary\\steamapps\\common\\Warhammer 40,000 Darkside\\mods', total: 18, enabled: 8,
     gameRunning: false, simulatedGameRunning: false,
     dmf: { gameDirValid: true, installed: true, missing: [], autopatchOff: false, payloadVersion: 'master 2026-08-19', payloadAvailable: true },
     patch: { patched: true, toolExists: true, databaseExists: true },
-    dataDir: 'C:\\Users\\Player\\AppData\\Roaming\\com.itsdapples.darktide-mod-manager', backups: 3, profiles: 2,
+    dataDir: 'C:\\Users\\Player\\AppData\\Roaming\\com.itsdapples.mourningstar', backups: 3, profiles: 2,
   };
   const profiles = [
     { name: '夜战 · 战术界面', mods: ['NumericUI', 'Enhanced Weapon Info', 'Scoreboard', 'Healthbars'], count: 4, created: '2026-12-28T21:10:00' },

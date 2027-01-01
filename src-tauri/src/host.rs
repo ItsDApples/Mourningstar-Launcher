@@ -17,6 +17,21 @@ pub struct Host {
 }
 
 impl Host {
+    fn copy_legacy_data_dir(src: &Path, dst: &Path) -> std::io::Result<()> {
+        std::fs::create_dir_all(dst)?;
+        for entry in std::fs::read_dir(src)? {
+            let entry = entry?;
+            let from = entry.path();
+            let to = dst.join(entry.file_name());
+            if from.is_dir() {
+                Self::copy_legacy_data_dir(&from, &to)?;
+            } else {
+                std::fs::copy(&from, &to)?;
+            }
+        }
+        Ok(())
+    }
+
     fn reset(&mut self) {
         if let Some(child) = self.child.take() {
             let _ = child.kill();
@@ -29,6 +44,16 @@ impl Host {
             .path()
             .app_data_dir()
             .map_err(|e| format!("无法确定应用数据目录: {e}"))?;
+        // 首次以新应用标识启动时，把旧数据目录里的设置/备份/Mod 库/会话迁移到新目录。
+        // 旧目录只作为一次性迁移来源，之后不再读写，也不影响新目录里的 WebView2 数据。
+        if !data_dir.exists() {
+            if let Ok(base) = app.path().data_dir() {
+                let legacy = base.join("com.itsdapples.darktide-mod-manager");
+                if legacy.is_dir() {
+                    let _ = Self::copy_legacy_data_dir(&legacy, &data_dir);
+                }
+            }
+        }
         let _ = std::fs::create_dir_all(&data_dir);
         let resource_dir = app
             .path()
@@ -36,8 +61,8 @@ impl Host {
             .map_err(|e| format!("无法确定资源目录: {e}"))?;
         let sidecar = app
             .shell()
-            .sidecar("dmm-host")
-            .map_err(|e| format!("找不到 dmm-host sidecar: {e}"))?
+            .sidecar("mourningstar-host")
+            .map_err(|e| format!("找不到 mourningstar-host sidecar: {e}"))?
             .args([
                 "--data-dir".to_string(),
                 path_to_string(&data_dir),
@@ -77,7 +102,7 @@ impl Host {
                     Some(CommandEvent::Stdout(bytes)) => {
                         let text = String::from_utf8_lossy(&bytes);
                         let Ok(v) = serde_json::from_str::<Value>(text.trim()) else {
-                            eprintln!("[dmm-host] 非 JSON 输出: {text}");
+        eprintln!("[mourningstar-host] 非 JSON 输出: {text}");
                             continue;
                         };
                         if v.get("id").and_then(|x| x.as_i64()) != Some(id) {
@@ -94,9 +119,9 @@ impl Host {
                         };
                     }
                     Some(CommandEvent::Stderr(bytes)) => {
-                        eprintln!("[dmm-host] {}", String::from_utf8_lossy(&bytes));
+        eprintln!("[mourningstar-host] {}", String::from_utf8_lossy(&bytes));
                     }
-                    Some(CommandEvent::Error(err)) => eprintln!("[dmm-host] {err}"),
+        Some(CommandEvent::Error(err)) => eprintln!("[mourningstar-host] {err}"),
                     Some(CommandEvent::Terminated(_)) => break "后端进程已退出",
                     Some(_) => {}
                     None => break "后端输出通道已关闭",

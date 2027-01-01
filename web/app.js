@@ -1,4 +1,4 @@
-/* DMM Next · Tauri 2 + C# 前端（原生 JS，无构建步骤） */
+/* 哀星启动器 · Mourningstar · Tauri 2 + C# 前端（原生 JS，无构建步骤） */
 (() => {
   'use strict';
 
@@ -336,7 +336,7 @@
     $('btnLaunch').title = s.gameRunning ? '游戏正在运行' : '启动 Darktide.exe';
     $('btnKill').disabled = !s.gameRunning;
     $('btnKill').title = s.gameRunning ? '强制终止 Darktide.exe 进程树（未保存进度会丢失）' : '游戏未在运行';
-    $('aboutVersion').textContent = `v${s.version} · ${s.app || 'DMM Next'}`;
+    $('aboutVersion').textContent = `v${s.version} · ${s.app || '哀星启动器'}`;
     $('aboutEngine').textContent = s.engine || 'Tauri 2 + C#/.NET 8';
     $('dataDirText').textContent = s.dataDir || '—';
     $('dataDirText').title = s.dataDir || '';
@@ -1519,8 +1519,7 @@
     $('btnOpenData').onclick = () => rpc('open_folder', { which: 'data' }).catch(showErr);
     $('btnOpenBackups').onclick = () => rpc('open_folder', { which: 'backups' }).catch(showErr);
     $('btnOpenExports').onclick = () => rpc('open_folder', { which: 'exports' }).catch(showErr);
-    $('btnOpenRepo').onclick = () => rpc('open_url', { url: 'https://github.com/ItsDApples/DarktideModManager-Tauri' }).catch(showErr);
-    $('btnOpenUpstream').onclick = () => rpc('open_url', { url: 'https://github.com/CiJhuiDi/DarktideModManager' }).catch(showErr);
+    $('btnOpenRepo').onclick = () => rpc('open_url', { url: 'https://github.com/ItsDApples/Mourningstar-Warhammer40k-Darktide-Launcher' }).catch(showErr);
 
     // Nexus Mods 搜索 / 下载 / 自动更新
     $('btnNexusLoginStart').onclick = nexusLoginFlow;

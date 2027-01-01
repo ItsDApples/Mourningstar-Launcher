@@ -57,7 +57,7 @@ jobs:
           $version = (Get-Content "src-tauri/tauri.conf.json" -Raw | ConvertFrom-Json).version
           $installer = Get-ChildItem "src-tauri/target/release/bundle/nsis/*.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $installer) { throw "NSIS installer was not produced" }
-          Copy-Item $installer.FullName ("release-files/DarktideModManager-Tauri_v${version}_x64-setup.exe") -Force
+          Copy-Item $installer.FullName ("release-files/Mourningstar_v${version}_x64-setup.exe") -Force
           Copy-Item LICENSE, README.md, THIRD_PARTY_LICENSES.md release-files -Force
           Get-ChildItem release-files -File | ForEach-Object {
             $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
@@ -76,12 +76,12 @@ jobs:
           if ($LASTEXITCODE -eq 0) {
             gh release upload $tag @files --clobber
           } else {
-            gh release create $tag @files --title "Darktide Mod Manager $tag" --generate-notes
+            gh release create $tag @files --title "哀星启动器 $tag" --generate-notes
           }
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: dmm-tauri-release-${{ github.ref_name }}
+          name: mourningstar-release-${{ github.ref_name }}
           path: release-files/
           if-no-files-found: error

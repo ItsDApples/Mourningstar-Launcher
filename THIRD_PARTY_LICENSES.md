@@ -1,6 +1,6 @@
 # 第三方组件许可说明（THIRD_PARTY_LICENSES）
 
-本软件（Darktide Mod Manager）主程序采用 [PolyForm Noncommercial License 1.0.0](LICENSE) 发布
+本软件（哀星启动器 · Mourningstar）主程序采用 [PolyForm Noncommercial License 1.0.0](LICENSE) 发布
 （非商业用途可自由使用、修改、分发，**禁止商业用途**，商用需另行取得书面授权）。
 
 以下内置组件来自第三方开源项目，随本软件按各自许可证条款分发。

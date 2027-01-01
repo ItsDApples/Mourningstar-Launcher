@@ -39,5 +39,5 @@ fn main() {
             nexus::nexus_browser_download_url
         ])
         .run(tauri::generate_context!())
-        .expect("error while running Darktide Mod Manager");
+        .expect("error while running Mourningstar Launcher");
 }

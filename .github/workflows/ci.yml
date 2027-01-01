@@ -63,8 +63,8 @@ jobs:
       - name: Smoke test trimmed C# sidecar
         shell: pwsh
         run: |
-          $exe = Get-ChildItem "src-tauri/binaries/dmm-host-*.exe" | Select-Object -First 1
-          if (-not $exe) { throw "dmm-host sidecar missing" }
+          $exe = Get-ChildItem "src-tauri/binaries/mourningstar-host-*.exe" | Select-Object -First 1
+          if (-not $exe) { throw "mourningstar-host sidecar missing" }
           $psi = [System.Diagnostics.ProcessStartInfo]::new($exe.FullName)
           $psi.UseShellExecute = $false
           $psi.RedirectStandardInput = $true
@@ -100,7 +100,7 @@ jobs:
 
       - name: Force refresh Windows icon resource
         working-directory: src-tauri
-        run: cargo clean -p dmm-tauri
+        run: cargo clean -p mourningstar
 
       - name: Build Tauri 2 installer
         shell: pwsh
@@ -115,7 +115,7 @@ jobs:
           $version = (Get-Content "src-tauri/tauri.conf.json" -Raw | ConvertFrom-Json).version
           $installer = Get-ChildItem "src-tauri/target/release/bundle/nsis/*.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $installer) { throw "NSIS installer was not produced" }
-          Copy-Item $installer.FullName ("dist-ci/DarktideModManager-Tauri_v${version}_x64-setup.exe") -Force
+          Copy-Item $installer.FullName ("dist-ci/Mourningstar_v${version}_x64-setup.exe") -Force
           Copy-Item LICENSE, README.md, THIRD_PARTY_LICENSES.md dist-ci -Force
           Get-ChildItem dist-ci -File | Where-Object { $_.Name -ne "SHA256SUMS.txt" } | ForEach-Object {
             $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
@@ -128,7 +128,7 @@ jobs:
       - name: Upload Windows build
         uses: actions/upload-artifact@v4
         with:
-          name: dmm-tauri-windows-${{ github.run_number }}
+          name: mourningstar-windows-${{ github.run_number }}
           path: dist-ci/
           if-no-files-found: error
           retention-days: 14

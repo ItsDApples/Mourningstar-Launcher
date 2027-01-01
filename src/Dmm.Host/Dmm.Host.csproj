@@ -2,7 +2,7 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net8.0</TargetFramework>
-    <AssemblyName>dmm-host</AssemblyName>
+    <AssemblyName>mourningstar-host</AssemblyName>
     <RootNamespace>Dmm.Host</RootNamespace>
     <SatelliteResourceLanguages>zh-Hans;en</SatelliteResourceLanguages>
     <PublishTrimmed>true</PublishTrimmed>
