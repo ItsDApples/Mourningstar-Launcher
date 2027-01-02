@@ -146,6 +146,13 @@ def proxy_url(url: str, proxy_prefix: str) -> str:
     return proxy_prefix + url
 
 
+def mirror_attributes(config: dict, download: dict, lang: str) -> str:
+    if lang != "zh":
+        return ""
+    prefix = config["secondaryGithubProxy"].rstrip("/") + "/"
+    return f' data-download-mirror="{esc(proxy_url(download["directUrl"], prefix))}"'
+
+
 def asset_kind(name: str) -> str:
     if INSTALLER_RE.match(name):
         return "installer"
@@ -527,6 +534,7 @@ def site_header(ctx: dict, lang: str, page_path: str, active: str, switch_route:
     releases = ROUTES[lang]["releases"]
     latest = ctx["latest"]
     primary_download = latest["download"]["directUrl"] if lang == "en" else latest["download"]["acceleratedUrl"]
+    mirror = mirror_attributes(config, latest["download"], lang)
     labels = {
         "en": {
             "brand_sub": "DARKTIDE LAUNCHER",
@@ -564,7 +572,7 @@ def site_header(ctx: dict, lang: str, page_path: str, active: str, switch_route:
         primary.append(f'<a href="{href}"{css}>{label}</a>')
     mobile = "".join(f'<a href="{href}">{label}</a>' for href, label, _ in nav)
     mobile += (
-        f'<a href="{esc(primary_download)}" rel="noopener noreferrer">{labels["download_btn"]} v{esc(latest["version"])}</a>'
+        f'<a href="{esc(primary_download)}"{mirror} rel="noopener noreferrer">{labels["download_btn"]} v{esc(latest["version"])}</a>'
         f'<a class="mobile-lang" href="{url_for(page_path, switch_route)}" hreflang="{HTML_LANG[other]}" lang="{HTML_LANG[other]}">'
         f'{labels["switch"]} · {LANG_LABEL[other]}</a>'
     )
@@ -579,7 +587,7 @@ def site_header(ctx: dict, lang: str, page_path: str, active: str, switch_route:
     <nav class="primary-nav" aria-label="{ 'Primary' if lang == 'en' else '主导航' }">{''.join(primary)}</nav>
     <div class="header-actions">
       <a class="lang-switch" href="{url_for(page_path, switch_route)}" hreflang="{HTML_LANG[other]}" lang="{HTML_LANG[other]}" title="{labels['switch_title']}">{labels['switch']}</a>
-      <a class="btn btn-outline btn-small header-download" href="{esc(primary_download)}" rel="noopener noreferrer">{labels['download_btn']}</a>
+      <a class="btn btn-outline btn-small header-download" href="{esc(primary_download)}"{mirror} rel="noopener noreferrer">{labels['download_btn']}</a>
       <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="mobile-nav" aria-label="{labels['menu']}"><span></span><span></span><span></span></button>
     </div>
   </div>
@@ -842,6 +850,7 @@ def render_home(ctx: dict, lang: str) -> str:
     home = ROUTES[lang]["home"]
     latest = ctx["latest"]
     download = latest["download"]
+    mirror = mirror_attributes(ctx["config"], download, lang)
     size = format_bytes(download["size"])
     if lang == "en":
         primary_url = download["directUrl"]
@@ -905,7 +914,7 @@ def render_home(ctx: dict, lang: str) -> str:
         checksum_link = download["checksum"]["directUrl"]
     else:
         download_cards = f"""
-        <a class="download-card download-card-primary" href="{esc(primary_url)}" rel="noopener noreferrer">
+        <a class="download-card download-card-primary" href="{esc(primary_url)}"{mirror} rel="noopener noreferrer">
           <span class="download-card-label">国内推荐 · GITHUB PROXY</span>
           <strong>通过 GitHub Proxy 加速下载</strong>
           <span class="download-file">{esc(download['name'])}</span>
@@ -920,7 +929,7 @@ def render_home(ctx: dict, lang: str) -> str:
           <span class="download-cta">使用官方原链接下载 {icon('arrow-right')}</span>
         </a>"""
         fineprint = (
-            "GitHub Proxy 是第三方公益加速服务，可用性由该服务决定；若加速链接失效，请改用上方官方直链。"
+            "每次点击加速下载会并行测速两个第三方镜像，优先使用较快的线路。若测速均失败，则尝试默认加速源；也可使用上方官方直链。"
             "安装包与校验值始终来自 GitHub Releases。"
         )
         checksum_link = download["checksum"]["acceleratedUrl"]
@@ -959,7 +968,7 @@ def render_home(ctx: dict, lang: str) -> str:
       <h1>{copy['h1']}</h1>
       <p class="hero-lead">{copy['lead']}</p>
       <div class="hero-actions">
-        <a class="btn btn-primary btn-large" href="{esc(hero_primary_url)}" rel="noopener noreferrer">{hero_primary_text}</a>
+        <a class="btn btn-primary btn-large" href="{esc(hero_primary_url)}"{mirror} rel="noopener noreferrer">{hero_primary_text}</a>
         {btn_secondary}
       </div>
       <p class="hero-note">{icon('shield')}<span>{esc(copy['note'])}</span></p>
@@ -1263,7 +1272,8 @@ def render_releases(ctx: dict, lang: str) -> str:
             primary = f'<a class="btn btn-primary" href="{esc(download["directUrl"])}" rel="noopener noreferrer">{icon("download")} Download v{esc(release["version"])}</a>'
             secondary = f'<a class="btn btn-outline" href="{esc(release["releaseUrl"])}" target="_blank" rel="noopener noreferrer">Release on GitHub {icon("external")}</a>'
         else:
-            primary = f'<a class="btn btn-primary" href="{esc(download["acceleratedUrl"])}" rel="noopener noreferrer">{icon("download")} 加速下载 v{esc(release["version"])}</a>'
+            mirror = mirror_attributes(ctx["config"], download, lang)
+            primary = f'<a class="btn btn-primary" href="{esc(download["acceleratedUrl"])}"{mirror} rel="noopener noreferrer">{icon("download")} 加速下载 v{esc(release["version"])}</a>'
             secondary = f'<a class="btn btn-outline" href="{esc(download["directUrl"])}" rel="noopener noreferrer">GitHub 官方直链 {icon("external")}</a>'
         cards.append(
             f'<article class="release-card" id="{esc(release["tag"])}">'

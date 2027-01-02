@@ -70,6 +70,63 @@
     });
   });
 
+  // Compare small samples of the actual installer, including connection latency.
+  async function sampleDownload(url) {
+    var bytes = 128 * 1024;
+    var start = performance.now();
+    var controller = new AbortController();
+    var timer = setTimeout(function () { controller.abort(); }, 2500);
+    try {
+      var response = await fetch(url, {
+        headers: { Range: 'bytes=0-' + (bytes - 1) },
+        cache: 'no-store', credentials: 'omit', redirect: 'error', signal: controller.signal
+      });
+      // Reject HTML/error pages and servers that ignore the range request.
+      if (response.status !== 206 || !response.body) return 0;
+      var reader = response.body.getReader();
+      var total = 0;
+      while (total < bytes) {
+        var chunk = await reader.read();
+        if (chunk.done) return 0;
+        if (total === 0 && (chunk.value[0] !== 0x4d || chunk.value[1] !== 0x5a)) {
+          // A stream chunk can split the two-byte Windows executable signature.
+          if (chunk.value.length !== 1 || chunk.value[0] !== 0x4d) return 0;
+          chunk = await reader.read();
+          if (chunk.done || chunk.value[0] !== 0x5a) return 0;
+          total = 1;
+        }
+        total += chunk.value.length;
+      }
+      return bytes / Math.max(1, performance.now() - start);
+    } catch (_) {
+      return 0;
+    } finally {
+      clearTimeout(timer);
+      controller.abort();
+    }
+  }
+
+  if (window.fetch && window.AbortController) {
+    document.querySelectorAll('a[data-download-mirror]').forEach(function (link) {
+      var pending = false;
+      link.addEventListener('click', async function (event) {
+        if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        if (pending) return;
+        pending = true;
+        link.setAttribute('aria-busy', 'true');
+        var urls = [link.href, link.dataset.downloadMirror];
+        try {
+          var speeds = await Promise.all(urls.map(sampleDownload));
+          window.location.assign(urls[speeds[1] > speeds[0] ? 1 : 0]);
+        } finally {
+          pending = false;
+          link.removeAttribute('aria-busy');
+        }
+      });
+    });
+  }
+
   /* Gentle reveal for cards, skipped when the visitor prefers reduced motion. */
   var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (!reduce && 'IntersectionObserver' in window) {
