@@ -10,18 +10,16 @@ The following bundled components come from third-party open-source projects and 
 
 | Component | Location | Upstream Project | License |
 | --- | --- | --- | --- |
-| Darktide Mod Framework (loader + mods/base + mods/dmf) | `dmf_payload/mods/` | [Darktide-Mod-Framework/Darktide-Mod-Framework](https://github.com/Darktide-Mod-Framework/Darktide-Mod-Framework) | MIT |
+| Darktide Mod Loader 19 (loader, mods/base, toggle script and bundled patch) | `dmf_payload/binaries/mod_loader`, `dmf_payload/mods/base/`, `dmf_payload/bundle/`, `dmf_payload/toggle_darktide_mods.bat` | [Darktide-Mod-Framework/Darktide-Mod-Loader](https://github.com/Darktide-Mod-Framework/Darktide-Mod-Loader) | MIT |
 | dtkit-patch (patching tool) | `dmf_payload/tools/dtkit-patch.exe` | [ManShanko/dtkit-patch](https://github.com/ManShanko/dtkit-patch) | MIT OR Apache-2.0 (redistributed here under MIT) |
 | SortableJS (frontend drag sorting) | `static/vendor/sortablejs/Sortable.min.js` | [SortableJS/Sortable](https://github.com/SortableJS/Sortable) | MIT |
-| dt-mod-autopatch (autoload plugin) | `dmf_payload/binaries/plugins/_dt_mod_autopatch.dll` | [ManShanko/dt-mod-autopatch](https://github.com/ManShanko/dt-mod-autopatch) | MIT |
 
 > Note: [xsSplater/Darktide_laucher_bypass](https://github.com/xsSplater/Darktide_laucher_bypass) (GPL-3.0) is mentioned for reference/acknowledgement only and **is not distributed with this software**, so this software does not assume GPL distribution obligations.
 
 ## Component Copyright Notices
 
-- Darktide Mod Framework: Copyright (c) 2018 Vermintide Mod Framework
+- Darktide Mod Loader: Copyright (c) Darktide Mod Loader contributors
 - dtkit-patch: Copyright (c) 2022 manshanko (also available under Apache-2.0; see upstream LICENSE-APACHE)
-- dt-mod-autopatch: Copyright (c) 2025 manshanko
 - SortableJS: Copyright (c) 2013-2020 All contributors to Sortable
 
 ## MIT License (applies to all MIT components above)

@@ -70,31 +70,30 @@ public sealed partial class Workspace
             var bakRoot = Path.Combine(Paths.BackupsDir, "dmf_backup_" + stamp);
             var installed = new List<string>();
             var backed = new List<string>();
-            foreach (var sub in new[] { "mods", "tools", "binaries" })
+            foreach (var src in Directory.EnumerateFiles(payload, "*", SearchOption.AllDirectories))
             {
-                var srcRoot = Path.Combine(payload, sub);
-                if (!Directory.Exists(srcRoot)) continue;
-                foreach (var src in Directory.EnumerateFiles(srcRoot, "*", SearchOption.AllDirectories))
+                var rel = Path.GetRelativePath(payload, src);
+                // VERSION.txt 只用于启动器显示版本；根目录 README 不写进游戏目录，避免覆盖用户文件。
+                if (rel.Equals("VERSION.txt", StringComparison.OrdinalIgnoreCase) || rel.Equals("README.md", StringComparison.OrdinalIgnoreCase)) continue;
+                var dst = Path.Combine(GameDir!, rel);
+                // 旧版 Darktide Mod Loader 安装包自带示例清单；已有清单必须保留，缺失时才释放默认清单。
+                if (rel.Replace('\\', '/').Equals("mods/mod_load_order.txt", StringComparison.OrdinalIgnoreCase) && File.Exists(dst)) continue;
+                try
                 {
-                    var rel = Path.GetRelativePath(payload, src);
-                    var dst = Path.Combine(GameDir!, rel);
-                    try
+                    if (File.Exists(dst))
                     {
-                        if (File.Exists(dst))
-                        {
-                            var b = Path.Combine(bakRoot, rel);
-                            Directory.CreateDirectory(Path.GetDirectoryName(b)!);
-                            File.Copy(dst, b, true);
-                            backed.Add(rel.Replace('\\', '/'));
-                        }
-                        Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
-                        File.Copy(src, dst, true);
-                        installed.Add(rel.Replace('\\', '/'));
+                        var b = Path.Combine(bakRoot, rel);
+                        Directory.CreateDirectory(Path.GetDirectoryName(b)!);
+                        File.Copy(dst, b, true);
+                        backed.Add(rel.Replace('\\', '/'));
                     }
-                    catch (Exception ex)
-                    {
-                        return new { ok = false, error = $"释放 {rel} 失败: {ex.Message}" };
-                    }
+                    Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
+                    File.Copy(src, dst, true);
+                    installed.Add(rel.Replace('\\', '/'));
+                }
+                catch (Exception ex)
+                {
+                    return new { ok = false, error = $"释放 {rel} 失败: {ex.Message}" };
                 }
             }
             if (installed.Count == 0) return new { ok = false, error = "内置 DMF 组件为空或缺失" };
@@ -103,14 +102,19 @@ public sealed partial class Workspace
                 File.WriteAllText(Path.Combine(bakRoot, "meta.json"), JsonDefaults.ToJson(new BackupMeta { Type = "dmf", Created = IsoNow(), Mods = backed }), new UTF8Encoding(false));
             }
             else if (Directory.Exists(bakRoot)) Directory.Delete(bakRoot, true);
-            var off = Path.Combine(GameDir!, "binaries", "plugins", "_dt_mod_autopatch.dll.off");
-            if (File.Exists(off))
+            // 切换到旧版 Darktide Mod Loader 安装包时，清理旧版 DMF 专用组件，避免两套加载方式混用。
+            var legacyDmfDir = Path.Combine(GameDir!, "mods", "dmf");
+            if (Directory.Exists(legacyDmfDir)) DeleteDirectorySafe(legacyDmfDir);
+            foreach (var legacyPlugin in new[]
             {
-                var on = Path.Combine(GameDir!, "binaries", "plugins", "_dt_mod_autopatch.dll");
-                try { File.Move(off, on, true); } catch { }
+                Path.Combine(GameDir!, "binaries", "plugins", "_dt_mod_autopatch.dll"),
+                Path.Combine(GameDir!, "binaries", "plugins", "_dt_mod_autopatch.dll.off"),
+            })
+            {
+                try { if (File.Exists(legacyPlugin)) File.Delete(legacyPlugin); } catch { }
             }
             var patch = RunPatchInternal("--patch");
-            var message = $"DMF {(force ? "覆盖更新" : "安装")}完成（{installed.Count} 个组件）";
+            var message = $"DMF（Darktide Mod Loader 19）{(force ? "覆盖更新" : "安装")}完成（{installed.Count} 个组件）";
             var st = GetDmfState();
             message += st.Installed ? "，DMF 组件已就绪" : "，但组件仍不完整";
             return (object)new { ok = true, message, componentsInstalled = installed, backedUp = backed, state = st, patch };
@@ -240,6 +244,9 @@ public sealed partial class Workspace
             RemoveTarget("mods/base");
             RemoveTarget("mods/dmf");
             RemoveTarget("tools/dtkit-patch.exe");
+            RemoveTarget("tools/README.md");
+            RemoveTarget("binaries/mod_loader");
+            RemoveTarget("toggle_darktide_mods.bat");
             RemoveTarget("binaries/plugins/_dt_mod_autopatch.dll");
             RemoveTarget("binaries/plugins/_dt_mod_autopatch.dll.off");
 

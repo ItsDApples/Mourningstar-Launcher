@@ -1518,7 +1518,7 @@
   }
 
   async function installDmf(force) {
-    const ok = await modal({ title: force ? '覆盖安装 DMF' : '安装 DMF 组件', text: force ? '用内置组件覆盖游戏目录里的 DMF，旧文件会先备份到备份目录。继续？' : '把内置 DMF 组件释放到游戏目录并启用 Mod 加载；被替换的同名文件先备份。继续？', okText: force ? '覆盖安装' : '安装' });
+    const ok = await modal({ title: force ? '覆盖安装 DMF' : '安装 DMF（Darktide Mod Loader 19）', text: force ? '用内置的 Darktide Mod Loader 19 安装包覆盖游戏目录里的组件，旧文件会先备份到备份目录，已有加载清单会保留。继续？' : '把内置的 Darktide Mod Loader 19 安装包释放到游戏目录并启用 Mod 加载；被替换的同名文件先备份，已有加载清单会保留。继续？', okText: force ? '覆盖安装' : '安装' });
     if (!ok) return;
     try { const r = await withActivity('dmf-install', force ? '正在覆盖安装 DMF…' : '正在安装 DMF…', () => rpc('install_dmf', { force })); toast(r.message || (r.ok ? '完成' : r.error || '失败'), r.ok ? 'ok' : 'err'); await refreshAll(false); }
     catch (e) { showErr(e); }
@@ -1534,7 +1534,7 @@
   async function uninstallDmf() {
     const ok = await modal({
       title: '完全卸载 DMF',
-      text: '将执行以下操作：\n\n• 还原 bundle 数据库并关闭 Mod 加载\n• 删除 mods\\base 与 mods\\dmf 整个目录\n• 删除 tools\\dtkit-patch.exe\n• 删除 binaries\\plugins\\_dt_mod_autopatch.dll（含 .off）\n• 清理残留的 .patch_999 补丁文件\n\n你自己安装的其他 Mod 和加载清单会保留。此操作不可撤销，继续？',
+      text: '将执行以下操作：\n\n• 还原 bundle 数据库并关闭 Mod 加载\n• 删除 mods\\base（以及旧版遗留的 mods\\dmf）\n• 删除 binaries\\mod_loader 与 toggle_darktide_mods.bat\n• 删除 tools\\dtkit-patch.exe 与 tools\\README.md\n• 删除 binaries\\plugins\\_dt_mod_autopatch.dll（含 .off）\n• 清理残留的 .patch_999 补丁文件\n\n你自己安装的其他 Mod 和加载清单会保留。此操作不可撤销，继续？',
       okText: '完全卸载', danger: true,
     });
     if (!ok) return;

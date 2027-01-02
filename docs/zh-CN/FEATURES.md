@@ -70,7 +70,7 @@
 
 ## DMF、启动与着色器缓存
 
-- DMF 状态检测与安装 / 开启 / 关闭：未安装时第一个按钮为「安装」，安装后按当前状态显示「开启」或「关闭」，关闭会还原数据库。安装后第二个按钮变为「卸载 DMF」，会先还原游戏补丁，再完全删除 `mods/base`、`mods/dmf`、`tools/dtkit-patch.exe`、`_dt_mod_autopatch.dll(.off)` 及残留 `.patch_999` 文件，并保留用户自己的其他 Mod 与加载清单。
+- DMF 状态检测与安装 / 开启 / 关闭：内置安装包为 **Darktide Mod Loader 19（2026-06-24）**，包含 `binaries/mod_loader`、`bundle/9ba626afa44a3aa3.patch_999`、`mods/base`、`tools/dtkit-patch.exe` 与 `toggle_darktide_mods.bat`；已有用户的 `mod_load_order.txt` 不会被覆盖。未安装时第一个按钮为「安装」，安装后按当前状态显示「开启」或「关闭」。安装后第二个按钮变为「卸载 DMF」，会先还原游戏补丁，再删除加载器、基础组件、补丁工具、切换脚本及残留 `.patch_999` 文件，并保留用户自己的其他 Mod 与加载清单。
 - 启动 / 强制结束 `Darktide.exe`；启动后检测退出码，异常退出提示疑似崩溃。
 - 启动前自动构建 / 校验着色器缓存，失败不阻止游戏启动；相关状态与重建按钮位于「备份与缓存」页。
 - 游戏目录可从 Steam / Xbox 候选路径自动识别，或在「通用」中选择包含 `bundle` / `Mods` 的目录。

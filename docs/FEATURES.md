@@ -67,7 +67,7 @@ The import dialog separates **Load Order** and **Mods Folder** into two independ
 
 ## DMF, Launch & Shader Cache
 
-- DMF detection and install / enable / disable: the first button is **Install** before installation, then switches between **Enable** and **Disable** depending on the current state, restoring the database when disabled. Once installed, the second button becomes **Uninstall DMF**, which fully removes `mods/base`, `mods/dmf`, `tools/dtkit-patch.exe`, `_dt_mod_autopatch.dll(.off)` and leftover `.patch_999` files, restores the game patch first, and keeps the user's other Mods and load order.
+- DMF detection and install / enable / disable: the bundled installer is the **Darktide Mod Loader 19 (2026-06-24)** package (`binaries/mod_loader`, `bundle/9ba626afa44a3aa3.patch_999`, `mods/base`, `tools/dtkit-patch.exe` and `toggle_darktide_mods.bat`). Existing users' `mod_load_order.txt` is never overwritten. The first button is **Install** before installation, then switches between **Enable** and **Disable** depending on state. Once installed, the second button becomes **Uninstall DMF**, which restores the game patch first, removes the loader, base files, patch tool, toggle script and leftover `.patch_999` files, and keeps the user's other Mods and load order.
 - Launch / force-stop `Darktide.exe`; check the exit code and report a suspected crash on abnormal exit.
 - Automatically build / validate the shader cache before launch; failure does not block the game from launching.
 - Game directory can be auto-detected from Steam / Xbox candidates, or selected as the folder containing `bundle` / `Mods`.

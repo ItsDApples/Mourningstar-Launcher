@@ -157,15 +157,22 @@ public sealed class WorkspaceTests : IDisposable
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.WriteAllText(path, rel.EndsWith(".exe") || rel.EndsWith(".dll") ? "placeholder" : "-- placeholder");
         }
-        File.WriteAllText(Path.Combine(payload, "VERSION.txt"), "master 2026-08-19");
+        File.WriteAllText(Path.Combine(payload, "VERSION.txt"), "Darktide Mod Loader 19");
+        Directory.CreateDirectory(Path.Combine(payload, "mods"));
+        File.WriteAllText(Path.Combine(payload, "mods", "mod_load_order.txt"), "-- package default\n");
         _ws.PayloadDir = payload;
         Assert.False(_ws.GetDmfState().Installed);
         var res = _ws.InstallDmf();
         Assert.Contains("\"ok\": true", JsonDefaults.ToJson(res));
         var state = _ws.GetDmfState();
         Assert.True(state.Installed);
-        Assert.Equal("master 2026-08-19", state.PayloadVersion);
-        Assert.True(File.Exists(Path.Combine(_game, "mods", "dmf", "dmf.mod")));
+        Assert.Equal("Darktide Mod Loader 19", state.PayloadVersion);
+        Assert.True(File.Exists(Path.Combine(_game, "binaries", "mod_loader")));
+        Assert.True(File.Exists(Path.Combine(_game, "bundle", "9ba626afa44a3aa3.patch_999")));
+        Assert.True(File.Exists(Path.Combine(_game, "toggle_darktide_mods.bat")));
+        Assert.True(File.Exists(Path.Combine(_game, "mods", "base", "mod_manager.lua")));
+        Assert.False(Directory.Exists(Path.Combine(_game, "mods", "dmf")));
+        Assert.Contains("Alpha", _ws.RawLoadOrder());
     }
 
     [Fact]
@@ -178,7 +185,7 @@ public sealed class WorkspaceTests : IDisposable
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.WriteAllText(path, rel.EndsWith(".exe") || rel.EndsWith(".dll") ? "placeholder" : "-- placeholder");
         }
-        File.WriteAllText(Path.Combine(payload, "VERSION.txt"), "master 2026-08-19");
+        File.WriteAllText(Path.Combine(payload, "VERSION.txt"), "Darktide Mod Loader 19");
         _ws.PayloadDir = payload;
         var db = Path.Combine(_game, "bundle", "bundle_database.data");
         File.WriteAllText(db, "vanilla database", Encoding.ASCII);
@@ -191,6 +198,8 @@ public sealed class WorkspaceTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(_game, "mods", "dmf")));
         Assert.False(Directory.Exists(Path.Combine(_game, "mods", "base")));
         Assert.False(File.Exists(Path.Combine(_game, "tools", "dtkit-patch.exe")));
+        Assert.False(File.Exists(Path.Combine(_game, "binaries", "mod_loader")));
+        Assert.False(File.Exists(Path.Combine(_game, "toggle_darktide_mods.bat")));
         Assert.False(File.Exists(Path.Combine(_game, "binaries", "plugins", "_dt_mod_autopatch.dll")));
         Assert.False(File.Exists(Path.Combine(_game, "bundle", "9ba626afa44a3aa3.patch_999")));
         Assert.Equal("vanilla database", File.ReadAllText(db));

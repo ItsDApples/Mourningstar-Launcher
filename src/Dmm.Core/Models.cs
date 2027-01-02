@@ -145,14 +145,13 @@ public static class Constants
     public static readonly string[] LaunchArgs = { "-eac-untrusted", "--bundle-dir", "../bundle", "--ini", "settings", "--lua-heap-mb-size", "2048" };
     public static readonly string[] DmfRequiredFiles =
     {
+        "binaries/mod_loader",
+        "bundle/9ba626afa44a3aa3.patch_999",
         "mods/base/mod_manager.lua",
         "mods/base/function/class.lua",
         "mods/base/function/hook.lua",
         "mods/base/function/require.lua",
-        "mods/dmf/dmf.mod",
-        "mods/dmf/localization/dmf.lua",
-        "mods/dmf/scripts/mods/dmf/dmf_loader.lua",
         "tools/dtkit-patch.exe",
-        "binaries/plugins/_dt_mod_autopatch.dll",
+        "toggle_darktide_mods.bat",
     };
 }
