@@ -24,9 +24,9 @@ public sealed partial class Workspace
 
     public static (string Name, string Note) SplitModAndNote(string content, IEnumerable<string> knownNames)
     {
-        foreach (var name in knownNames.Where(n => !string.IsNullOrEmpty(n) && n == n.Trim()).Distinct().OrderByDescending(n => n.Length).ThenBy(n => n, StringComparer.Ordinal))
+        foreach (var name in knownNames.Where(n => !string.IsNullOrEmpty(n) && n == n.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).OrderByDescending(n => n.Length).ThenBy(n => n, StringComparer.Ordinal))
         {
-            if (content == name || (content.StartsWith(name, StringComparison.Ordinal) && content.Length > name.Length && char.IsWhiteSpace(content[name.Length])))
+            if (content.Equals(name, StringComparison.OrdinalIgnoreCase) || (content.StartsWith(name, StringComparison.OrdinalIgnoreCase) && content.Length > name.Length && char.IsWhiteSpace(content[name.Length])))
                 return (name, content[name.Length..].Trim());
         }
         var idx = 0;
@@ -79,7 +79,7 @@ public sealed partial class Workspace
     public static List<LoadOrderEntry> NormalizeEntries(IEnumerable<LoadOrderEntry> entries)
     {
         var output = new List<LoadOrderEntry>();
-        var positions = new Dictionary<string, int>(StringComparer.Ordinal);
+        var positions = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (var source in entries)
         {
             var e = source.Clone();
@@ -122,10 +122,10 @@ public sealed partial class Workspace
         {
             try
             {
-                if (!File.Exists(Paths.NotesFile)) return new Dictionary<string, string>(StringComparer.Ordinal);
+                if (!File.Exists(Paths.NotesFile)) return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                 var raw = StripBom(File.ReadAllText(Paths.NotesFile, Encoding.UTF8));
                 var parsed = JsonDefaults.FromJson<Dictionary<string, string>>(raw) ?? new Dictionary<string, string>();
-                var result = new Dictionary<string, string>(StringComparer.Ordinal);
+                var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                 foreach (var kv in parsed)
                 {
                     var name = (kv.Key ?? "").Trim();
@@ -134,7 +134,7 @@ public sealed partial class Workspace
                 }
                 return result;
             }
-            catch { return new Dictionary<string, string>(StringComparer.Ordinal); }
+            catch { return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); }
         }
     }
 
@@ -143,14 +143,14 @@ public sealed partial class Workspace
         lock (_notesGate)
         {
             Directory.CreateDirectory(Paths.DataDir);
-            var clean = new Dictionary<string, string>(StringComparer.Ordinal);
+            var clean = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (var kv in notes)
             {
                 var name = (kv.Key ?? "").Trim();
                 var note = CleanNoteText(kv.Value);
                 if (name.Length > 0 && note.Length > 0) clean[name] = note;
             }
-            var ordered = clean.OrderBy(kv => kv.Key, StringComparer.Ordinal).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
+            var ordered = clean.OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.OrdinalIgnoreCase);
             var tmp = Paths.NotesFile + ".tmp";
             File.WriteAllText(tmp, JsonDefaults.ToJson(ordered), new UTF8Encoding(false));
             File.Move(tmp, Paths.NotesFile, true);
@@ -159,7 +159,7 @@ public sealed partial class Workspace
 
     private Dictionary<string, string> EffectiveNotes(IEnumerable<LoadOrderEntry> entries)
     {
-        var result = new Dictionary<string, string>(AnnotationByName(entries), StringComparer.Ordinal);
+        var result = new Dictionary<string, string>(AnnotationByName(entries), StringComparer.OrdinalIgnoreCase);
         foreach (var kv in LoadNotes()) result[kv.Key] = kv.Value;
         return result;
     }
@@ -169,7 +169,7 @@ public sealed partial class Workspace
 
     public static Dictionary<string, string> AnnotationByName(IEnumerable<LoadOrderEntry> entries)
     {
-        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var e in NormalizeEntries(entries))
             if (e.IsModLike && !string.IsNullOrEmpty(e.Annotation) && !result.ContainsKey(e.Name))
                 result[e.Name] = e.Annotation;
@@ -246,7 +246,7 @@ public sealed partial class Workspace
     {
         var hits = new List<int>();
         for (var i = 0; i < entries.Count; i++)
-            if (entries[i].IsModLike && entries[i].Name == name) hits.Add(i);
+            if (entries[i].IsModLike && entries[i].Name.Equals(name, StringComparison.OrdinalIgnoreCase)) hits.Add(i);
         if (hits.Count == 0)
         {
             if (!enabled) return false;
@@ -270,13 +270,18 @@ public sealed partial class Workspace
         {
             var known = KnownModNames();
             var entries = NormalizeEntries(ReadLoadOrder(known));
+            var canonical = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var k in known) canonical.TryAdd(k, k);
             var target = new List<string>();
             foreach (var raw in mods)
             {
                 var name = (raw ?? "").Trim();
-                if (name.Length > 0 && !target.Contains(name, StringComparer.Ordinal)) target.Add(name);
+                if (name.Length == 0) continue;
+                if (canonical.TryGetValue(name, out var diskName)) name = diskName;
+                else canonical[name] = name;
+                if (!target.Contains(name, StringComparer.OrdinalIgnoreCase)) target.Add(name);
             }
-            var existing = entries.Where(e => e.IsModLike).GroupBy(e => e.Name, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+            var existing = entries.Where(e => e.IsModLike).GroupBy(e => e.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
             var work = new List<(LoadOrderEntry Entry, string? Slot)>();
             foreach (var e in entries) work.Add(e.IsModLike ? (e.Clone(), e.Name) : (e.Clone(), null));
             foreach (var name in target)
@@ -285,15 +290,15 @@ public sealed partial class Workspace
                 var ti = target.IndexOf(name);
                 var next = target.Skip(ti + 1).FirstOrDefault(x => existing.ContainsKey(x));
                 int idx;
-                if (next != null) idx = work.FindIndex(w => w.Slot == next);
+                if (next != null) idx = work.FindIndex(w => string.Equals(w.Slot, next, StringComparison.OrdinalIgnoreCase));
                 else
                 {
                     var prev = target.Take(ti).Reverse().FirstOrDefault(x => existing.ContainsKey(x));
-                    idx = prev != null ? work.FindIndex(w => w.Slot == prev) + 1 : work.Count;
+                    idx = prev != null ? work.FindIndex(w => string.Equals(w.Slot, prev, StringComparison.OrdinalIgnoreCase)) + 1 : work.Count;
                 }
                 work.Insert(idx, (new LoadOrderEntry { Kind = "mod", Raw = name, Name = name }, name));
             }
-            var targetSet = new HashSet<string>(target, StringComparer.Ordinal);
+            var targetSet = new HashSet<string>(target, StringComparer.OrdinalIgnoreCase);
             var activeSlots = new List<int>();
             for (var i = 0; i < work.Count; i++)
                 if (work[i].Slot != null && targetSet.Contains(work[i].Slot!)) activeSlots.Add(i);
@@ -318,7 +323,7 @@ public sealed partial class Workspace
         lock (_gate)
         {
             var entries = NormalizeEntries(ReadLoadOrder());
-            var wasEnabled = entries.Any(e => e.IsEnabled && e.Name == name);
+            var wasEnabled = entries.Any(e => e.IsEnabled && e.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
             if (!SetModEnabled(entries, name, !wasEnabled)) return false;
             WriteLoadOrder(entries);
             return true;
@@ -330,9 +335,9 @@ public sealed partial class Workspace
         lock (_gate)
         {
             var entries = NormalizeEntries(ReadLoadOrder());
-            var present = new HashSet<string>(KnownModNames().Where(n => !Constants.SystemMods.Contains(n)), StringComparer.Ordinal);
+            var present = new HashSet<string>(KnownModNames().Where(n => !Constants.SystemMods.Contains(n, StringComparer.OrdinalIgnoreCase)), StringComparer.OrdinalIgnoreCase);
             var output = new List<LoadOrderEntry>();
-            var known = new HashSet<string>(StringComparer.Ordinal);
+            var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var e in entries)
             {
                 if (e.IsModLike) { if (present.Contains(e.Name)) { output.Add(e); known.Add(e.Name); } }
@@ -369,13 +374,13 @@ public sealed partial class Workspace
             if (key.Length == 0) return new { ok = false, error = "缺少模组名" };
             var clean = CleanNoteText(note);
             var entries = NormalizeEntries(ReadLoadOrder());
-            var inOrder = entries.Any(e => e.IsModLike && e.Name == key);
-            if (!inOrder && clean.Length > 0 && !KnownModNames().Contains(key, StringComparer.Ordinal))
+            var inOrder = entries.Any(e => e.IsModLike && e.Name.Equals(key, StringComparison.OrdinalIgnoreCase));
+            if (!inOrder && clean.Length > 0 && !KnownModNames().Contains(key, StringComparer.OrdinalIgnoreCase))
                 return new { ok = false, error = "找不到该模组" };
             var notes = LoadNotes();
             if (clean.Length == 0) notes.Remove(key); else notes[key] = clean;
             SaveNotes(notes);
-            foreach (var e in entries.Where(e => e.IsModLike && e.Name == key))
+            foreach (var e in entries.Where(e => e.IsModLike && e.Name.Equals(key, StringComparison.OrdinalIgnoreCase)))
             {
                 if (e.Kind == "disabled") WithAnnotation(e, clean);
                 else { e.Annotation = ""; e.Raw = e.Name; }
@@ -505,16 +510,19 @@ public sealed partial class Workspace
     {
         var entries = ReadLoadOrder();
         var enabled = EnabledNames(entries);
-        var enabledSet = new HashSet<string>(enabled, StringComparer.Ordinal);
+        var enabledSet = new HashSet<string>(enabled, StringComparer.OrdinalIgnoreCase);
         var annotations = EffectiveNotes(entries);
         var result = new List<ModInfo>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var orderIndex = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        for (var oi = 0; oi < enabled.Count; oi++)
+            if (!orderIndex.ContainsKey(enabled[oi])) orderIndex[enabled[oi]] = oi;
         if (Directory.Exists(ModsDir))
         {
             foreach (var d in Directory.EnumerateDirectories(ModsDir).OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
             {
                 var name = Path.GetFileName(d);
-                if (Constants.SystemMods.Contains(name) || name.Contains(".bak_")) continue;
+                if (Constants.SystemMods.Contains(name, StringComparer.OrdinalIgnoreCase) || name.Contains(".bak_")) continue;
                 seen.Add(name);
                 var modContent = "";
                 try
@@ -563,13 +571,13 @@ public sealed partial class Workspace
                 }
                 var (locName, locDesc) = ReadLocale(d);
                 var deps = ParseModDependencies(modContent).Concat(required).Distinct().ToList();
-                var orderIdx = enabled.IndexOf(name);
+                var hasOrder = orderIndex.TryGetValue(name, out var orderIdx);
                 result.Add(new ModInfo
                 {
                     Name = name, DisplayName = locName, Version = version, Author = author,
                     Note = annotations.TryGetValue(name, out var pn) ? pn : "",
                     Description = locDesc.Length > 0 ? locDesc : infoDesc,
-                    Enabled = enabledSet.Contains(name), Order = orderIdx >= 0 ? orderIdx + 1 : null,
+                    Enabled = enabledSet.Contains(name), Order = hasOrder ? orderIdx + 1 : null,
                     Missing = false, Dependencies = deps, RequiredDependencies = required, SelfAfter = selfAfter, SelfBefore = selfBefore,
                 });
             }

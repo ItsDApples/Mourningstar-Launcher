@@ -69,6 +69,32 @@ public sealed class WorkspaceTests : IDisposable
     }
 
     [Fact]
+    public void ScanMods_AndOrderOperations_TreatNamesCaseInsensitively()
+    {
+        var soloDir = Path.Combine(_game, "mods", "SoloPlay");
+        Directory.CreateDirectory(soloDir);
+        File.WriteAllText(Path.Combine(soloDir, "SoloPlay.mod"), "return { version = \"1.0\", packages = {} }");
+        File.AppendAllText(Path.Combine(_game, "mods", "mod_load_order.txt"), "soloplay\n", new UTF8Encoding(false));
+
+        var mods = _ws.ScanMods();
+        var solo = Assert.Single(mods, m => m.Name.Equals("SoloPlay", StringComparison.OrdinalIgnoreCase));
+        Assert.False(solo.Missing);
+        Assert.True(solo.Enabled);
+        Assert.DoesNotContain(mods, m => m.Missing && m.Name.Equals("soloplay", StringComparison.OrdinalIgnoreCase));
+
+        Assert.True(_ws.ToggleModPersistent("SoloPlay"));
+        var disabled = _ws.ReadLoadOrder().Where(e => e.IsModLike && e.Name.Equals("soloplay", StringComparison.OrdinalIgnoreCase)).ToList();
+        Assert.Single(disabled);
+        Assert.Equal("disabled", disabled[0].Kind);
+
+        Assert.True(_ws.ToggleModPersistent("SoloPlay"));
+        _ws.SetLoadOrder(new List<string> { "SoloPlay" });
+        var enabled = _ws.ReadLoadOrder().Where(e => e.IsModLike && e.Name.Equals("soloplay", StringComparison.OrdinalIgnoreCase)).ToList();
+        Assert.Single(enabled);
+        Assert.Equal("mod", enabled[0].Kind);
+    }
+
+    [Fact]
     public void SetLoadOrder_PreservesCommentsDisabledAndAnnotations()
     {
         _ws.SetLoadOrder(new List<string> { "Beta", "Alpha" });

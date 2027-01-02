@@ -117,15 +117,15 @@ public sealed partial class Workspace
         var profile = FindProfile(name);
         if (profile == null) return new { ok = false, error = "预设不存在" };
         var current = EnabledNames(ReadLoadOrder());
-        var target = profile.Mods.Where(m => !string.IsNullOrWhiteSpace(m)).Distinct(StringComparer.Ordinal).ToList();
-        var curSet = new HashSet<string>(current, StringComparer.Ordinal);
-        var tarSet = new HashSet<string>(target, StringComparer.Ordinal);
+        var target = profile.Mods.Where(m => !string.IsNullOrWhiteSpace(m)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var curSet = new HashSet<string>(current, StringComparer.OrdinalIgnoreCase);
+        var tarSet = new HashSet<string>(target, StringComparer.OrdinalIgnoreCase);
         var add = target.Where(n => !curSet.Contains(n)).ToList();
         var remove = current.Where(n => !tarSet.Contains(n)).ToList();
         var kept = target.Where(n => curSet.Contains(n)).ToList();
         var currentKeptOrder = current.Where(n => tarSet.Contains(n)).ToList();
-        var reordered = !currentKeptOrder.SequenceEqual(kept, StringComparer.Ordinal);
-        var installed = KnownModNames().ToHashSet(StringComparer.Ordinal);
+        var reordered = !currentKeptOrder.SequenceEqual(kept, StringComparer.OrdinalIgnoreCase);
+        var installed = KnownModNames().ToHashSet(StringComparer.OrdinalIgnoreCase);
         var missingOnDisk = target.Where(n => !installed.Contains(n)).ToList();
         return new
         {
