@@ -107,6 +107,16 @@
     if (method === 'nexus_clear_key') { previewLoggedIn = false; return { ok: true }; }
     if (method === 'nexus_take_nxm_links') return [];
     if (method === 'launch_official_launcher') return { ok: true, message: '已通过游戏原版启动器启动，请在启动器中确认语言设置…', pid: 4242 };
+    if (method === 'performance_tools_state') return {
+      ok: true, gameDirValid: true, gameRunning: false,
+      frameGeneration: { sourceAvailable: true, installed: false, backupAvailable: false, backupOriginalExisted: false },
+      optimization: { configExists: true, settingsExists: true, win32Exists: true, configOptimized: false, settingsOptimized: false, win32Optimized: false, applied: false, backupAvailable: false },
+      frameGenSourceUrl: 'https://www.nexusmods.com/site/mods/757', backupDir: 'C:/Data/backups/performance',
+    };
+    if (method === 'frame_generation_install') return { ok: true, installed: true, changed: true, backupAvailable: true, message: '帧生成解锁已安装（测试）' };
+    if (method === 'frame_generation_restore') return { ok: true, restored: true, message: '已还原原始 dbghelp.dll（测试）' };
+    if (method === 'performance_optimization_apply') return { ok: true, changed: true, backupAvailable: true, message: '性能优化已应用（测试）' };
+    if (method === 'performance_optimization_restore') return { ok: true, restored: true, message: '已还原原始配置（测试）' };
     const launcherCheckResult = {
       ok: true, currentVersion: status.version, latestVersion: status.version, available: false,
       name: `Mourningstar Launcher v${status.version}`, tag: `v${status.version}`,

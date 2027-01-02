@@ -160,6 +160,8 @@
     iconColor: 'theme',
     settingsTab: 'general',
     treasurePage: 'docs',
+    performanceTools: null,
+    performanceToolsLoading: false,
     // myMods: [],      // 模组库功能暂时停用
     // myModsData: null, // 模组库功能暂时停用
   };
@@ -195,6 +197,67 @@
       b.setAttribute('aria-selected', active ? 'true' : 'false');
     });
     document.querySelectorAll('.treasure-page').forEach((p) => p.classList.toggle('active', p.dataset.treasurePagePanel === page));
+    if (page === 'tools') refreshPerformanceTools();
+  }
+  function renderPerformanceToolsState() {
+    const frameStatus = $('frameGenStatus'); const optStatus = $('optimizationStatus');
+    if (!frameStatus || !optStatus) return;
+    const btnFrame = $('btnApplyFrameGen'); const btnRestoreFrame = $('btnRestoreFrameGen');
+    const btnOpt = $('btnApplyOptimization'); const btnRestoreOpt = $('btnRestoreOptimization');
+    const t = state.performanceTools;
+    const busy = state.performanceToolsLoading;
+    if (!t || !t.ok) {
+      frameStatus.textContent = '读取状态失败：' + ((t && t.error) || '请稍后重试');
+      optStatus.textContent = '读取状态失败：' + ((t && t.error) || '请稍后重试');
+      if (btnFrame) btnFrame.disabled = true;
+      if (btnRestoreFrame) btnRestoreFrame.classList.add('hidden');
+      if (btnOpt) btnOpt.disabled = true;
+      if (btnRestoreOpt) btnRestoreOpt.classList.add('hidden');
+      return;
+    }
+    const f = t.frameGeneration || {}; const o = t.optimization || {};
+    let frameText;
+    if (!t.gameDirValid) frameText = '请先在「设置 → 通用」配置正确的游戏目录。';
+    else if (!f.sourceAvailable) frameText = '未找到启动器内置的性能优化 dbghelp.dll，请重新安装启动器。';
+    else if (f.installed) frameText = `已安装帧生成解锁${f.backupAvailable ? '，原始 dbghelp.dll 已备份' : '（当前没有可还原的原始备份）'}。进入游戏后在视频设置里调整帧生成；按 ~ 打开英文详细设置。`;
+    else if (f.backupAvailable) frameText = '尚未安装（已有原始 dbghelp.dll 备份，可随时还原）。应用前会备份原始文件。';
+    else frameText = '尚未安装。应用前会自动备份游戏的 binaries\\dbghelp.dll。';
+    frameStatus.textContent = frameText;
+    btnFrame.disabled = busy || !t.gameDirValid || !f.sourceAvailable || !!t.gameRunning;
+    btnFrame.classList.toggle('hidden', !!f.installed);
+    btnRestoreFrame.disabled = busy || !t.gameDirValid || !!t.gameRunning;
+    btnRestoreFrame.classList.toggle('hidden', !f.backupAvailable);
+
+    const missing = [];
+    if (!o.configExists) missing.push('Launcher.exe.config');
+    if (!o.settingsExists) missing.push('settings_common.ini');
+    if (!o.win32Exists) missing.push('win32_settings.ini');
+    let optText;
+    if (!t.gameDirValid) optText = '请先在「设置 → 通用」配置正确的游戏目录。';
+    else if (missing.length) optText = '缺少游戏配置文件：' + missing.join('、') + '，请先验证游戏完整性。';
+    else if (o.applied) optText = `已应用性能优化${o.backupAvailable ? '，3 个原始配置文件已备份' : '（当前没有可还原的原始备份）'}。游戏更新或验证完整性后需要重新应用。`;
+    else {
+      const partial = o.configOptimized || o.settingsOptimized || o.win32Optimized;
+      optText = (partial ? '当前为部分应用状态。' : '尚未应用。') + '应用前会自动备份 Launcher.exe.config、settings_common.ini、win32_settings.ini。';
+    }
+    optStatus.textContent = optText;
+    btnOpt.disabled = busy || !t.gameDirValid || !!t.gameRunning || missing.length > 0;
+    btnOpt.classList.toggle('hidden', !!o.applied);
+    btnRestoreOpt.disabled = busy || !t.gameDirValid || !!t.gameRunning;
+    btnRestoreOpt.classList.toggle('hidden', !o.backupAvailable);
+  }
+  async function refreshPerformanceTools() {
+    if (state.performanceToolsLoading) return;
+    state.performanceToolsLoading = true;
+    renderPerformanceToolsState();
+    try {
+      state.performanceTools = await rpc('performance_tools_state');
+    } catch (e) {
+      state.performanceTools = { ok: false, error: (e && e.message) ? e.message : String(e) };
+    } finally {
+      state.performanceToolsLoading = false;
+      renderPerformanceToolsState();
+    }
   }
   function renderTreasureDocs() {
     const host = $('treasureDocList'); if (!host) return;
@@ -1865,6 +1928,59 @@
         const r = await withActivity('official-launch', '正在通过游戏原版启动器启动…', () => rpc('launch_official_launcher'));
         toast(r.ok ? r.message : (r.error || '启动失败'), r.ok ? 'ok' : 'err');
         await refreshStatusOnly(); setTimeout(refreshStatusOnly, 2500);
+      } catch (e) { showErr(e); }
+    };
+    $('btnOpenFrameGenSource').onclick = () => rpc('open_url', { url: 'https://www.nexusmods.com/site/mods/757' }).catch(showErr);
+    $('btnApplyFrameGen').onclick = async () => {
+      const ok = await modal({
+        title: '安装帧生成解锁',
+        text: '将用启动器内置的 dbghelp.dll 替换游戏的 binaries\\dbghelp.dll。\n\n请先关闭游戏。启动器会先备份原始文件，可随时点击「还原原版 dbghelp.dll」。游戏更新或验证完整性后修改会恢复默认，需要重新安装。\n\n安装后进入游戏，在「视频设置」中调整帧生成；按 Esc 下方的 ~ 键可打开英文详细设置菜单。',
+        okText: '备份并安装',
+      });
+      if (!ok) return;
+      try {
+        const r = await withActivity('perf-frame-install', '正在安装帧生成解锁…', () => rpc('frame_generation_install'));
+        toast(r.message || (r.ok ? '帧生成解锁已安装' : '安装失败'), r.ok ? 'ok' : 'err');
+        await refreshPerformanceTools();
+      } catch (e) { showErr(e); }
+    };
+    $('btnRestoreFrameGen').onclick = async () => {
+      const ok = await modal({
+        title: '还原原版 dbghelp.dll',
+        text: '将使用应用帧生成解锁前自动备份的原始文件还原 binaries\\dbghelp.dll。\n\n请先关闭游戏。',
+        okText: '还原原始文件', danger: true,
+      });
+      if (!ok) return;
+      try {
+        const r = await withActivity('perf-frame-restore', '正在还原原始 dbghelp.dll…', () => rpc('frame_generation_restore'));
+        toast(r.message || (r.ok ? '已还原原始 dbghelp.dll' : '还原失败'), r.ok ? 'ok' : 'err');
+        await refreshPerformanceTools();
+      } catch (e) { showErr(e); }
+    };
+    $('btnApplyOptimization').onclick = async () => {
+      const ok = await modal({
+        title: '应用防爆内存与流式纹理优化',
+        text: '将自动修改并备份以下 3 个游戏文件：\n\n• launcher\\Launcher.exe.config\n  追加 --lua-heap-mb-size 2048\n• bundle\\application_settings\\settings_common.ini\n  调整 feedback_streamer_settings 与 texture_streamer_settings 参数\n• bundle\\application_settings\\win32_settings.ini\n  fullscreen = true；streaming_texture_pool_size = 1024\n\n请先关闭游戏。游戏更新或验证完整性后修改会恢复默认，需要重新应用。',
+        okText: '备份并应用',
+      });
+      if (!ok) return;
+      try {
+        const r = await withActivity('perf-opt-apply', '正在应用性能优化…', () => rpc('performance_optimization_apply'));
+        toast(r.message || (r.ok ? '性能优化已应用' : '应用失败'), r.ok ? 'ok' : 'err');
+        await refreshPerformanceTools();
+      } catch (e) { showErr(e); }
+    };
+    $('btnRestoreOptimization').onclick = async () => {
+      const ok = await modal({
+        title: '还原原始配置',
+        text: '将使用应用性能优化前自动备份的原始文件还原：\nlauncher\\Launcher.exe.config\nbundle\\application_settings\\settings_common.ini\nbundle\\application_settings\\win32_settings.ini\n\n请先关闭游戏。',
+        okText: '还原 3 个原始文件', danger: true,
+      });
+      if (!ok) return;
+      try {
+        const r = await withActivity('perf-opt-restore', '正在还原原始配置…', () => rpc('performance_optimization_restore'));
+        toast(r.message || (r.ok ? '已还原原始配置' : '还原失败'), r.ok ? 'ok' : 'err');
+        await refreshPerformanceTools();
       } catch (e) { showErr(e); }
     };
     $('btnKill').onclick = async () => {

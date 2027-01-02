@@ -465,6 +465,31 @@
                     </div>
                   </div>
                 </article>
+                <article class="tool-card">
+                  <div class="tool-icon"><svg viewBox="0 0 24 24"><path d="M13 2.8 5.2 13h6l-1.2 8.2L18.8 10h-6z"/></svg></div>
+                  <div class="tool-info">
+                    <h3>帧生成解锁</h3>
+                    <p>将内置性能优化包里的 <code>dbghelp.dll</code> 安装到游戏 <code>binaries\dbghelp.dll</code>，用于解锁帧生成。应用前自动备份原始文件，可随时还原；游戏更新或验证文件完整性后会恢复默认，需要重新安装。进游戏后在「视频设置」中调整帧生成；按 <code>Esc</code> 下方的 <code>~</code> 键打开英文详细设置菜单。</p>
+                    <p id="frameGenStatus" class="tool-status">正在读取状态…</p>
+                    <div class="btn-row">
+                      <button id="btnApplyFrameGen" class="btn accent">安装帧生成解锁</button>
+                      <button id="btnRestoreFrameGen" class="btn hidden">还原原版 dbghelp.dll</button>
+                      <button id="btnOpenFrameGenSource" class="btn">查看 N 网来源 ↗</button>
+                    </div>
+                  </div>
+                </article>
+                <article class="tool-card">
+                  <div class="tool-icon"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg></div>
+                  <div class="tool-info">
+                    <h3>防爆内存与流式纹理优化</h3>
+                    <p>自动修改三个游戏配置文件：<code>launcher\Launcher.exe.config</code> 追加 <code>--lua-heap-mb-size 2048</code>；<code>settings_common.ini</code> 调整流式纹理与反馈缓冲参数；<code>win32_settings.ini</code> 开启全屏并将流式纹理池设为 <code>1024</code>。应用前会备份三个原始文件，可随时还原；游戏更新或验证完整性后需要重新应用。</p>
+                    <p id="optimizationStatus" class="tool-status">正在读取状态…</p>
+                    <div class="btn-row">
+                      <button id="btnApplyOptimization" class="btn accent">应用性能优化</button>
+                      <button id="btnRestoreOptimization" class="btn hidden">还原原始配置</button>
+                    </div>
+                  </div>
+                </article>
               </div>
             </div>
           </div>

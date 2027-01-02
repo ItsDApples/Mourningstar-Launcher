@@ -51,7 +51,9 @@ public sealed partial class Workspace
     private (int Deleted, long Freed) CleanupBackupsCore()
     {
         if (!Directory.Exists(Paths.BackupsDir)) return (0, 0);
-        var entries = Directory.EnumerateFileSystemEntries(Paths.BackupsDir).ToList();
+        // 性能工具保留的原始文件是“还原”按钮的唯一来源，不参与旧备份清理。
+        var entries = Directory.EnumerateFileSystemEntries(Paths.BackupsDir)
+            .Where(p => !string.Equals(Path.GetFileName(p), "performance", StringComparison.OrdinalIgnoreCase)).ToList();
         var times = entries.ToDictionary(p => p, EntryWriteTimeUtc, StringComparer.OrdinalIgnoreCase);
         var toDelete = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var retentionDays = Math.Clamp(Config.BackupRetentionDays, 1, 3650);

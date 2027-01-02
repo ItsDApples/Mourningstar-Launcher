@@ -38,7 +38,7 @@
       "icons/icon.ico"
     ],
     "externalBin": ["binaries/mourningstar-host"],
-    "resources": ["resources/dmf_payload"],
+    "resources": ["resources/dmf_payload", "resources/dbghelp.dll"],
     "windows": {
       "nsis": {
         "installMode": "currentUser",

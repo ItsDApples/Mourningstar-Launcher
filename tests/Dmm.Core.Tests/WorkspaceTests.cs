@@ -495,6 +495,68 @@ public sealed class WorkspaceTests : IDisposable
     }
 
     [Fact]
+    public void PerformanceTools_BackupApplyAndRestoreFrameGenerationAndOptimization()
+    {
+        var configPath = Path.Combine(_game, "launcher", "Launcher.exe.config");
+        var appSettings = Path.Combine(_game, "bundle", "application_settings");
+        var settingsPath = Path.Combine(appSettings, "settings_common.ini");
+        var win32Path = Path.Combine(appSettings, "win32_settings.ini");
+        Directory.CreateDirectory(Path.GetDirectoryName(configPath)!);
+        Directory.CreateDirectory(appSettings);
+        var originalConfig = "<?xml version=\"1.0\"?>\r\n<configuration>\r\n  <applicationSettings>\r\n    <setting name=\"ExeArgs\" serializeAs=\"String\">\r\n      <value>--bundle-dir ../bundle --ini settings</value>\r\n    </setting>\r\n  </applicationSettings>\r\n</configuration>\r\n";
+        var originalSettings = "feedback_streamer_settings = {\r\n\tfeedback_buffer_size = 4\r\n\tmax_age_out_tiles_per_frame = 64\r\n\tmax_streaming_tiles_per_frame = 64\r\n\tmax_texture_pool_size = 1024\r\n\tmax_write_feedback_threshold = 0.009\r\n\tmin_write_feedback_threshold = 0.005\r\n\tstaging_buffer_size = 4\r\n\tthreaded_streamer = true\r\n\ttile_age_out_time_ms = 5000\r\n\ttile_staging_buffer_size = 4\r\n}\r\n\r\nstreaming_buffer_size = 32\r\nstreaming_max_open_streams = 50\r\nstreaming_texture_pool_size = 400\r\nsurface_properties = \"application_settings/global\"\r\ntexture_streamer_settings = {\r\n\tstreaming_buffer_size = 64\r\n\tstreaming_texture_pool_size = 512\r\n}\r\n";
+        var originalWin32 = "video_settings = {\r\n\t\tfullscreen = false\r\n}\r\nstreaming_texture_pool_size = 512\r\n";
+        File.WriteAllText(configPath, originalConfig, new UTF8Encoding(false));
+        File.WriteAllText(settingsPath, originalSettings, new UTF8Encoding(false));
+        File.WriteAllText(win32Path, originalWin32, new UTF8Encoding(false));
+        var frameDll = Path.Combine(_game, "binaries", "dbghelp.dll");
+        var originalDll = Encoding.ASCII.GetBytes("ORIGINAL-DBGHELP");
+        var patchedDll = Encoding.ASCII.GetBytes("PATCHED-DBGHELP");
+        File.WriteAllBytes(frameDll, originalDll);
+        var sourceDll = Path.Combine(_root, "bundled-dbghelp.dll");
+        File.WriteAllBytes(sourceDll, patchedDll);
+        _ws.DbgHelpSourceOverride = sourceDll;
+
+        var initial = JsonDefaults.ToJson(_ws.GetPerformanceToolsState());
+        Assert.Contains("\"sourceAvailable\": true", initial);
+        Assert.Contains("\"installed\": false", initial);
+        var frameApply = JsonDefaults.ToJson(_ws.ApplyFrameGenerationUnlock());
+        Assert.Contains("\"ok\": true", frameApply);
+        Assert.Equal(patchedDll, File.ReadAllBytes(frameDll));
+        var afterFrame = JsonDefaults.ToJson(_ws.GetPerformanceToolsState());
+        Assert.Contains("\"installed\": true", afterFrame);
+        Assert.Contains("\"backupAvailable\": true", afterFrame);
+        var frameRestore = JsonDefaults.ToJson(_ws.RestoreFrameGenerationUnlock());
+        Assert.Contains("\"ok\": true", frameRestore);
+        Assert.Equal(originalDll, File.ReadAllBytes(frameDll));
+
+        var optApply = JsonDefaults.ToJson(_ws.ApplyOptimizationTweaks());
+        Assert.Contains("\"ok\": true", optApply);
+        var newConfig = File.ReadAllText(configPath, Encoding.UTF8);
+        Assert.Contains("--bundle-dir ../bundle --ini settings --lua-heap-mb-size 2048", newConfig);
+        var newSettings = File.ReadAllText(settingsPath, Encoding.UTF8);
+        Assert.Contains("\tmax_age_out_tiles_per_frame = 16\r\n", newSettings);
+        Assert.Contains("\tmax_streaming_tiles_per_frame = 16\r\n", newSettings);
+        Assert.Contains("\ttile_staging_buffer_size = 128\r\n", newSettings);
+        Assert.Contains("streaming_max_open_streams = 32\r\n", newSettings);
+        Assert.DoesNotContain("streaming_texture_pool_size = 400", newSettings);
+        Assert.DoesNotContain("streaming_texture_pool_size = 512", newSettings);
+        Assert.Contains("streaming_texture_pool_size = 1024\r\n", newSettings);
+        Assert.Contains("\tstreaming_texture_pool_size = 1024\r\n", newSettings);
+        var newWin32 = File.ReadAllText(win32Path, Encoding.UTF8);
+        Assert.Contains("\t\tfullscreen = true\r\n", newWin32);
+        Assert.Contains("streaming_texture_pool_size = 1024\r\n", newWin32);
+        var afterOpt = JsonDefaults.ToJson(_ws.GetPerformanceToolsState());
+        Assert.Contains("\"applied\": true", afterOpt);
+        Assert.Contains("\"backupAvailable\": true", afterOpt);
+        var optRestore = JsonDefaults.ToJson(_ws.RestoreOptimizationTweaks());
+        Assert.Contains("\"ok\": true", optRestore);
+        Assert.Equal(originalConfig, File.ReadAllText(configPath, Encoding.UTF8));
+        Assert.Equal(originalSettings, File.ReadAllText(settingsPath, Encoding.UTF8));
+        Assert.Equal(originalWin32, File.ReadAllText(win32Path, Encoding.UTF8));
+    }
+
+    [Fact]
     public void StorageCleanup_RemovesExpiredBackupsAndDownloadsButKeepsRecent()
     {
         var backups = Path.Combine(_data, "backups");

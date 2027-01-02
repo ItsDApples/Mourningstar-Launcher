@@ -121,6 +121,9 @@ The import dialog separates **Load Order** and **Mods Folder** into two independ
 - New sidebar entry below Settings, with an internal vertical navigation:
   - **Useful Docs & Links**: cards linking to original external documents. Only links, titles and short descriptions are stored locally; full content is never reposted. The first entry links to the Darktide error-code collection and solutions on Bilibili (`https://www.bilibili.com/opus/956608909234143235`).
   - **Handy Tools**: **Launch via Original Launcher** calls `launcher\Launcher.exe` from the game directory instead of `binaries\Darktide.exe`, intended to fix the UI switching to English after some game updates. Confirm the language inside the official launcher.
+  - **Frame Generation Unlock**: backs up the existing `binaries\dbghelp.dll`, then installs the bundled performance `dbghelp.dll` (source: `https://www.nexusmods.com/site/mods/757`) and provides a restore button. Game updates or integrity verification restore defaults, so reapply when needed; adjust frame generation in the game's video settings, and press `~` under Esc for the English advanced settings menu.
+  - **Memory / Streaming Texture Optimization**: backs up all three original files, then appends `--lua-heap-mb-size 2048` to `launcher\Launcher.exe.config`, applies the feedback/texture streaming values to `settings_common.ini`, and sets `fullscreen = true` plus `streaming_texture_pool_size = 1024` in `win32_settings.ini`. A restore button puts all three backups back; game updates or integrity verification require reapplying.
+  - Performance tool original backups live under `<DataDir>/backups/performance/` and are excluded from automatic backup cleanup so restore remains available.
 
 ## Launcher Auto-Update
 
