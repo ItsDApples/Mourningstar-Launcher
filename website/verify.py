@@ -36,6 +36,10 @@ REQUIRED_ASSETS = [
     "api/v1/latest.json",
     "api/releases.json",
     "api/v1/releases.json",
+    "api/v1/stable/latest.json",
+    "api/v1/stable/releases.json",
+    "api/v1/beta/latest.json",
+    "api/v1/beta/releases.json",
     "sitemap.xml",
     "robots.txt",
     ".nojekyll",
@@ -109,6 +113,9 @@ def main() -> int:
     releases_feed = json.loads((site / "api/v1/releases.json").read_text(encoding="utf-8"))
 
     check(latest == versioned, "api/latest.json and api/v1/latest.json differ")
+    for path in ("api/releases.json", "api/v1/stable/releases.json"):
+        check(json.loads((site / path).read_text(encoding="utf-8")) == releases_feed, f"{path}: stable feed alias differs")
+    check(json.loads((site / "api/v1/stable/latest.json").read_text(encoding="utf-8")) == latest, "stable latest alias differs")
     check(latest.get("schemaVersion") == 1, "latest schemaVersion is not 1")
     check(latest.get("channel") == "stable", "latest channel is not stable")
     check(latest.get("platform") == "windows" and latest.get("architecture") == "x64", "latest platform/arch mismatch")
@@ -147,6 +154,26 @@ def main() -> int:
     dates = [item.get("publishedAt", "") for item in feed_releases]
     check(dates == sorted(dates, reverse=True), "releases feed is not sorted newest first")
     check(all(not item.get("tag", "").startswith("draft") for item in feed_releases), "unexpected draft in releases feed")
+    check(bool(feed_releases) and feed_releases[0] == latest, "stable latest does not match first release")
+    check(all(item.get("channel") == "stable" for item in feed_releases), "stable feed contains other channels")
+
+    beta_feed = json.loads((site / "api/v1/beta/releases.json").read_text(encoding="utf-8"))
+    beta_latest = json.loads((site / "api/v1/beta/latest.json").read_text(encoding="utf-8"))
+    beta_items = beta_feed["releases"]
+    check(beta_feed["schemaVersion"] == 1, "beta feed schemaVersion is not 1")
+    beta_dates = [item["publishedAt"] for item in beta_items]
+    check(beta_dates == sorted(beta_dates, reverse=True), "beta feed is not sorted newest first")
+    check(not ({item["tag"] for item in beta_items} & {item["tag"] for item in feed_releases}), "release appears in both channels")
+    if beta_items:
+        check(beta_latest == beta_items[0], "beta latest does not match first beta release")
+        for item in beta_items:
+            asset = item["download"]
+            check(item["schemaVersion"] == 1 and item["channel"] == "beta", "invalid beta release schema/channel")
+            check(item["releaseNotesUrl"] == item["releaseUrl"], "beta notes must link to GitHub Release")
+            check(asset["size"] > 0 and bool(re.fullmatch(r"[0-9a-f]{64}", asset["sha256"])), "invalid beta installer integrity metadata")
+            check(asset["directUrl"].startswith("https://github.com/") and asset["acceleratedUrl"] == proxy_prefix + asset["directUrl"], "invalid beta installer links")
+    else:
+        check(beta_latest == {"schemaVersion": 1, "channel": "beta", "generatedAt": beta_feed["generatedAt"], "latest": None}, "empty beta channel must explicitly return latest: null")
 
     # Parse every HTML page, enforce shell requirements and check internal links.
     internal_links = 0

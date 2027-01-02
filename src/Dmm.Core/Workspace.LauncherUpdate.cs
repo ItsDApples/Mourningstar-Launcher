@@ -8,13 +8,14 @@ namespace Dmm.Core;
 
 public sealed partial class Workspace
 {
-    private const string LauncherUpdateApi = "https://itsdapples.github.io/Mourningstar-Launcher/api/v1/latest.json";
+    private const string LauncherUpdateApiBase = "https://itsdapples.github.io/Mourningstar-Launcher/api/v1";
     public HttpMessageHandler? UpdateHandler { get; set; }
     public string? UpdateCountryCodeOverride { get; set; }
 
     private sealed class LauncherReleaseInfo
     {
         public string Version { get; set; } = "";
+        public string Channel { get; set; } = "stable";
         public string Name { get; set; } = "";
         public string Tag { get; set; } = "";
         public string PublishedAt { get; set; } = "";
@@ -48,6 +49,24 @@ public sealed partial class Workspace
     private LauncherReleaseInfo? _launcherUpdateInfo;
     private LauncherUpdateDownloadJob _launcherUpdateDownload = new();
     private long _launcherUpdateJobCounter;
+
+    private static string NormalizeLauncherUpdateChannel(string? channel) =>
+        string.Equals((channel ?? "").Trim(), "beta", StringComparison.OrdinalIgnoreCase) ? "beta" : "stable";
+
+    public string LauncherUpdateChannel => NormalizeLauncherUpdateChannel(Config.LauncherUpdateChannel);
+
+    public object SetLauncherUpdateChannel(string? channel)
+    {
+        var normalized = (channel ?? "").Trim().ToLowerInvariant();
+        if (normalized != "stable" && normalized != "beta")
+            return new { ok = false, error = "更新渠道只能是 stable（正式版）或 beta（测试版）" };
+        lock (_gate)
+        {
+            Config.LauncherUpdateChannel = normalized;
+            SaveConfig();
+        }
+        return new { ok = true, channel = normalized };
+    }
 
     private static string UpdateStr(JsonElement e, string name) =>
         e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? (v.GetString() ?? "") : "";
@@ -119,14 +138,17 @@ public sealed partial class Workspace
         return string.Compare(candidate, installed, StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>按 Mourningstar Launcher 更新 API（schemaVersion 1）检查最新正式版本。</summary>
-    public object CheckLauncherUpdate()
+    /// <summary>按 Mourningstar Launcher 更新 API（schemaVersion 1）检查指定渠道最新版本；stable=正式版，beta=测试版。</summary>
+    public object CheckLauncherUpdate(string? channel = null)
     {
         var current = Constants.Version;
+        var requestedChannel = NormalizeLauncherUpdateChannel(string.IsNullOrWhiteSpace(channel) ? Config.LauncherUpdateChannel : channel);
+        var apiUrl = $"{LauncherUpdateApiBase}/{requestedChannel}/latest.json";
+        lock (_launcherUpdateGate) _launcherUpdateInfo = null;
         try
         {
             using var client = CreateLauncherUpdateClient();
-            using var resp = client.GetAsync(LauncherUpdateApi).GetAwaiter().GetResult();
+            using var resp = client.GetAsync(apiUrl).GetAwaiter().GetResult();
             if (!resp.IsSuccessStatusCode)
                 return new { ok = false, error = $"更新服务返回 HTTP {(int)resp.StatusCode}", currentVersion = current };
             var text = resp.Content.ReadAsStringAsync().GetAwaiter().GetResult();
@@ -136,6 +158,24 @@ public sealed partial class Workspace
                 || !root.TryGetProperty("schemaVersion", out var sv) || sv.ValueKind != JsonValueKind.Number
                 || !sv.TryGetInt32(out var schema) || schema != 1)
                 return new { ok = false, error = "更新 API 版本不受支持（需要 schemaVersion 1）", currentVersion = current };
+            var generatedAt = UpdateStr(root, "generatedAt");
+            if (root.TryGetProperty("latest", out var latestEl))
+            {
+                if (latestEl.ValueKind == JsonValueKind.Null)
+                    return new
+                    {
+                        ok = true, currentVersion = current, latestVersion = "", available = false,
+                        channel = requestedChannel, platform = "windows", architecture = "x64",
+                        generatedAt, checkedAt = IsoNow(),
+                    };
+                if (latestEl.ValueKind != JsonValueKind.Object)
+                    return new { ok = false, error = "更新 API 的 latest 字段无效", currentVersion = current };
+                root = latestEl;
+            }
+            var responseChannel = UpdateStr(root, "channel");
+            if (!string.IsNullOrWhiteSpace(responseChannel)
+                && !string.Equals(responseChannel, requestedChannel, StringComparison.OrdinalIgnoreCase))
+                return new { ok = false, error = $"更新 API 返回的渠道（{responseChannel}）与请求渠道（{requestedChannel}）不一致", currentVersion = current };
             var version = UpdateStr(root, "version").Trim();
             if (!Regex.IsMatch(version, @"^\d+(\.\d+)+(-[0-9A-Za-z.-]+)?$"))
                 return new { ok = false, error = "更新 API 返回的版本号无效", currentVersion = current };
@@ -161,6 +201,7 @@ public sealed partial class Workspace
             var info = new LauncherReleaseInfo
             {
                 Version = version,
+                Channel = requestedChannel,
                 Name = UpdateStr(root, "name"),
                 Tag = UpdateStr(root, "tag"),
                 PublishedAt = UpdateStr(root, "publishedAt"),
@@ -181,9 +222,9 @@ public sealed partial class Workspace
             return new
             {
                 ok = true, currentVersion = current, latestVersion = version, available,
-                name = info.Name, tag = info.Tag, channel = UpdateStr(root, "channel"), platform = "windows", architecture = "x64",
+                name = info.Name, tag = info.Tag, channel = info.Channel, platform = "windows", architecture = "x64",
                 publishedAt = info.PublishedAt, releaseUrl = info.ReleaseUrl, releaseNotes = info.ReleaseNotes,
-                releaseNotesUrl = info.ReleaseNotesUrl, generatedAt = UpdateStr(root, "generatedAt"),
+                releaseNotesUrl = info.ReleaseNotesUrl, generatedAt,
                 download = new { name = fileName, size, sha256 = sha, directUrl, acceleratedUrl },
                 countryCode, useAccelerated,
                 downloadRoute = useAccelerated ? "accelerated" : "direct",

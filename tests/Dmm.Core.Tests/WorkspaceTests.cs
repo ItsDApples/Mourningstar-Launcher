@@ -827,15 +827,65 @@ public sealed class WorkspaceTests : IDisposable
         Assert.True(File.Exists(Path.Combine(_data, "updates", "Mourningstar_v9.9.9_x64-setup.exe")));
     }
 
+    [Fact]
+    public void LauncherUpdate_BetaChannelUsesBetaApiAndHandlesEmptyBeta()
+    {
+        var bytes = Encoding.UTF8.GetBytes("fake-beta-installer");
+        var sha = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+        var api = JsonDefaults.ToJson(new
+        {
+            schemaVersion = 1,
+            version = "9.9.9-beta.1",
+            tag = "v9.9.9-beta.1",
+            name = "Mourningstar Launcher v9.9.9-beta.1",
+            channel = "beta",
+            platform = "windows",
+            architecture = "x64",
+            publishedAt = "2027-01-01T00:00:00Z",
+            releaseUrl = "https://github.com/ItsDApples/Mourningstar-Launcher/releases/tag/v9.9.9-beta.1",
+            releaseNotes = "Beta release notes",
+            releaseNotesUrl = "https://github.com/ItsDApples/Mourningstar-Launcher/releases/tag/v9.9.9-beta.1",
+            generatedAt = "2027-01-01T00:00:00Z",
+            download = new
+            {
+                name = "Mourningstar_v9.9.9-beta.1_x64-setup.exe",
+                size = bytes.Length,
+                sha256 = sha,
+                directUrl = "https://github.com/ItsDApples/Mourningstar-Launcher/releases/download/v9.9.9-beta.1/Mourningstar_v9.9.9-beta.1_x64-setup.exe",
+                acceleratedUrl = "https://gh-proxy.com/https://github.com/ItsDApples/Mourningstar-Launcher/releases/download/v9.9.9-beta.1/Mourningstar_v9.9.9-beta.1_x64-setup.exe",
+            },
+        });
+        _ws.UpdateHandler = new FakeLauncherUpdateHandler(api, bytes, "/api/v1/beta/latest.json");
+        _ws.UpdateCountryCodeOverride = "US";
+        var checkedJson = JsonDefaults.ToJson(_ws.CheckLauncherUpdate("beta"));
+        Assert.Contains("\"ok\": true", checkedJson);
+        Assert.Contains("\"available\": true", checkedJson);
+        Assert.Contains("\"channel\": \"beta\"", checkedJson);
+        Assert.Contains("\"latestVersion\": \"9.9.9-beta.1\"", checkedJson);
+
+        Assert.Contains("\"ok\": true", JsonDefaults.ToJson(_ws.SetLauncherUpdateChannel("beta")));
+        Assert.Equal("beta", _ws.LauncherUpdateChannel);
+        Assert.Contains("\"ok\": false", JsonDefaults.ToJson(_ws.SetLauncherUpdateChannel("nightly")));
+
+        var empty = "{\"schemaVersion\":1,\"channel\":\"beta\",\"generatedAt\":\"2027-01-01T00:00:00Z\",\"latest\":null}";
+        _ws.UpdateHandler = new FakeLauncherUpdateHandler(empty, bytes, "/api/v1/beta/latest.json");
+        var emptyJson = JsonDefaults.ToJson(_ws.CheckLauncherUpdate());
+        Assert.Contains("\"ok\": true", emptyJson);
+        Assert.Contains("\"available\": false", emptyJson);
+        Assert.Contains("\"latestVersion\": \"\"", emptyJson);
+        Assert.Contains("\"channel\": \"beta\"", emptyJson);
+    }
+
     private sealed class FakeLauncherUpdateHandler : HttpMessageHandler
     {
         private readonly string _api;
         private readonly byte[] _bytes;
-        public FakeLauncherUpdateHandler(string api, byte[] bytes) { _api = api; _bytes = bytes; }
+        private readonly string _apiPath;
+        public FakeLauncherUpdateHandler(string api, byte[] bytes, string apiPath = "/api/v1/stable/latest.json") { _api = api; _bytes = bytes; _apiPath = apiPath; }
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var url = request.RequestUri!.ToString();
-            if (url.EndsWith("/api/v1/latest.json", StringComparison.OrdinalIgnoreCase))
+            if (url.EndsWith(_apiPath, StringComparison.OrdinalIgnoreCase))
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(_api, Encoding.UTF8, "application/json") });
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(_bytes) });
         }

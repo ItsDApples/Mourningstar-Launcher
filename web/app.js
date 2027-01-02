@@ -153,6 +153,7 @@
     modUpdateUnmatched: [],
     modUpdateFailed: [],
     launcherUpdate: null,
+    launcherUpdateChannel: 'stable',
     launcherUpdateDownload: null,
     launcherUpdateChecking: false,
     autoCheckStarted: false,
@@ -629,6 +630,7 @@
         // rpc('my_mods_list').catch(() => null), // 模组库功能暂时停用
       ]);
       state.status = status;
+      state.launcherUpdateChannel = status.launcherUpdateChannel === 'beta' ? 'beta' : 'stable';
       state.mods = payload.mods || [];
       state.deps = deps;
       // state.myModsData = myState && myState.ok ? myState : { ok: true, names: [], mods: [] }; // 模组库功能暂时停用
@@ -1221,19 +1223,26 @@
     if (tab === 'cleanup') loadStorageInfo();
   }
   const promptedLauncherUpdates = new Set();
+  function launcherUpdateChannelLabel(channel) { return channel === 'beta' ? '测试版' : '正式版'; }
   function renderLauncherUpdateUi() {
     const statusEl = $('launcherUpdateStatus'); if (!statusEl) return;
     const info = state.launcherUpdate; const dl = state.launcherUpdateDownload;
     const busy = !!(dl && dl.running) || state.launcherUpdateChecking;
-    let text = '尚未检查更新';
-    if (state.launcherUpdateChecking) text = '正在检查启动器更新…';
+    const ready = !!(dl && dl.ready);
+    const channel = state.launcherUpdateChannel === 'beta' ? 'beta' : 'stable';
+    const label = launcherUpdateChannelLabel(channel);
+    const select = $('launcherUpdateChannel');
+    if (select) { select.value = channel; select.disabled = busy || ready; }
+    let text = `尚未检查更新（${label}）`;
+    if (state.launcherUpdateChecking) text = `正在检查${label}更新…`;
     else if (info) {
       if (!info.ok) text = '检查失败：' + (info.error || '请稍后重试');
       else if (info.available) {
         const route = info.useAccelerated ? '加速镜像' : 'GitHub 直链';
-        text = `发现新版本 v${info.latestVersion}（当前 v${info.currentVersion}）· 下载线路：${route}${info.countryCode ? `（IP 地区 ${info.countryCode}）` : ''}`;
+        text = `发现新${label}版本 v${info.latestVersion}（当前 v${info.currentVersion}）· 下载线路：${route}${info.countryCode ? `（IP 地区 ${info.countryCode}）` : ''}`;
       }
-      else if (info.latestVersion) text = `已是最新版本（v${info.currentVersion || info.latestVersion}）`;
+      else if (info.latestVersion) text = `已是最新${label}版本（v${info.currentVersion || info.latestVersion}）`;
+      else text = `${label}渠道暂无可用版本（当前 v${info.currentVersion || ''}）`;
     }
     if (dl) {
       if (dl.running) text = `正在下载启动器更新 v${dl.version || ''}… ${dl.percent || 0}%`;
@@ -1243,7 +1252,6 @@
     }
     statusEl.textContent = text;
     const available = !!(info && info.ok && info.available);
-    const ready = !!(dl && dl.ready);
     const btnCheck = $('btnCheckLauncherUpdate');
     if (btnCheck) { btnCheck.disabled = busy; btnCheck.classList.toggle('hidden', busy || ready); }
     const btnDownload = $('btnLauncherUpdateDownload');
@@ -1254,9 +1262,10 @@
   function openLauncherUpdateDialog(info) {
     const root = $('modalRoot');
     const notes = plainText(info.releaseNotes || '').trim();
+    const label = launcherUpdateChannelLabel(info.channel || state.launcherUpdateChannel);
     root.innerHTML = `<div class="modal-box launcher-update-modal">
-      <h3>发现启动器新版本 v${esc(info.latestVersion || '')}</h3>
-      <div class="lu-versions"><span class="ver-chip">当前 v${esc(info.currentVersion || '')}</span><span class="update-arrow">→</span><span class="ver-chip new">最新 v${esc(info.latestVersion || '')}</span>${info.publishedAt ? `<span class="lm">发布于 ${esc(fmtTime(info.publishedAt))}</span>` : ''}</div>
+      <h3>发现启动器新${esc(label)}版本 v${esc(info.latestVersion || '')}</h3>
+      <div class="lu-versions"><span class="ver-chip">当前 v${esc(info.currentVersion || '')}</span><span class="update-arrow">→</span><span class="ver-chip new">最新 v${esc(info.latestVersion || '')}</span><span class="ver-chip">${esc(label)}</span>${info.publishedAt ? `<span class="lm">发布于 ${esc(fmtTime(info.publishedAt))}</span>` : ''}</div>
       <div class="lu-route">下载线路：${info.useAccelerated ? '加速镜像（中国网络）' : 'GitHub 官方直链'}${info.countryCode ? ` · IP 地区 ${esc(info.countryCode)}` : ' · 未能识别地区，默认直链并在失败时回退加速镜像'}</div>
       <div class="lu-notes">${esc(notes || '该版本没有提供更新说明。')}</div>
       <div class="modal-actions">
@@ -1274,11 +1283,13 @@
   }
   async function checkLauncherUpdate(manual = false) {
     if (state.launcherUpdateChecking) return;
+    const channel = state.launcherUpdateChannel === 'beta' ? 'beta' : 'stable';
     state.launcherUpdateChecking = true;
+    state.launcherUpdate = null;
     renderLauncherUpdateUi();
     let r = null;
     try {
-      const started = await rpc('launcher_update_check_start');
+      const started = await rpc('launcher_update_check_start', { channel });
       if (!started || !started.ok) throw new Error((started && started.error) || '无法启动更新检查');
       const jobId = Number(started.jobId);
       const deadline = Date.now() + 45000;
@@ -1292,6 +1303,7 @@
         r = st.result; break;
       }
       if (!r) throw new Error('检查启动器更新超时');
+      if (r.ok && !r.channel) r.channel = channel;
       state.launcherUpdate = r;
     } catch (e) {
       r = { ok: false, error: (e && e.message) ? e.message : String(e), currentVersion: state.status ? state.status.version : '' };
@@ -1300,12 +1312,32 @@
     if (manual) {
       if (r && r.ok) {
         if (r.available) toast(`发现启动器新版本 v${r.latestVersion}`, 'ok');
-        else toast(`启动器已是最新版本 v${r.currentVersion}`, 'ok');
+        else if (r.latestVersion) toast(`启动器已是最新${launcherUpdateChannelLabel(channel)}版本 v${r.currentVersion}`, 'ok');
+        else toast(`${launcherUpdateChannelLabel(channel)}渠道暂无可用版本`, 'ok');
       } else toast((r && r.error) || '检查启动器更新失败', 'err');
     }
-    if (r && r.ok && r.available && r.latestVersion && !promptedLauncherUpdates.has(r.latestVersion)) {
-      promptedLauncherUpdates.add(r.latestVersion);
+    const promptKey = r && r.available ? `${r.channel || channel}:${r.latestVersion}` : '';
+    if (r && r.ok && r.available && r.latestVersion && !promptedLauncherUpdates.has(promptKey)) {
+      promptedLauncherUpdates.add(promptKey);
       openLauncherUpdateDialog(r);
+    }
+  }
+  async function changeLauncherUpdateChannel(channel) {
+    channel = channel === 'beta' ? 'beta' : 'stable';
+    const busy = !!(state.launcherUpdateDownload && state.launcherUpdateDownload.running) || state.launcherUpdateChecking;
+    if (busy) { renderLauncherUpdateUi(); return; }
+    try {
+      const r = await rpc('launcher_update_set_channel', { channel });
+      if (!r || !r.ok) throw new Error((r && r.error) || '切换更新渠道失败');
+      state.launcherUpdateChannel = channel;
+      state.launcherUpdate = null;
+      state.launcherUpdateDownload = null;
+      renderLauncherUpdateUi();
+      toast(`启动器更新渠道已切换为${launcherUpdateChannelLabel(channel)}`, 'ok');
+      await checkLauncherUpdate(false);
+    } catch (e) {
+      showErr(e);
+      renderLauncherUpdateUi();
     }
   }
   async function installLauncherUpdate() {
@@ -2410,6 +2442,7 @@
     $('btnCheckLauncherUpdate').onclick = () => checkLauncherUpdate(true);
     $('btnLauncherUpdateDownload').onclick = () => startLauncherUpdateDownload();
     $('btnInstallLauncherUpdate').onclick = installLauncherUpdate;
+    $('launcherUpdateChannel').onchange = (e) => changeLauncherUpdateChannel(e.target.value);
 
     // Nexus Mods 搜索 / 下载 / 自动更新
     $('btnNexusLogin').onclick = () => { state.nexusEditKey = true; renderNexusHeader(); const input = $('nexusApiKeyInput'); if (input) input.focus(); };

@@ -13,6 +13,8 @@ GitHub Pages 网站源码：把仓库里的中英文文档与 Releases 下载生
 | `/api/latest.json` | 仅数据接口：最新正式版更新数据（友好别名，不在页面露出） |
 | `/api/v1/latest.json` | 仅数据接口：带版本的更新数据，启动器推荐路径（不在页面露出） |
 | `/api/v1/releases.json` | 仅数据接口：最近稳定版列表，同样有 `/api/releases.json` 别名（不在页面露出） |
+| `/api/v1/stable/latest.json`、`/api/v1/stable/releases.json` | 显式正式渠道，内容与原接口一致。 |
+| `/api/v1/beta/latest.json`、`/api/v1/beta/releases.json` | 测试渠道，只收录 GitHub Releases 中标记为预发行的版本。 |
 | `/sitemap.xml`、`/robots.txt`、`/404.html` | SEO 与 GitHub Pages 辅助文件 |
 
 所有页面都使用相对链接，项目站点即使位于 `https://<owner>.github.io/<repo>/` 子路径下也能正常加载。

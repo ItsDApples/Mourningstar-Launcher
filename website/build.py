@@ -204,18 +204,20 @@ def normalize_release(release: dict, config: dict, generated_at: str) -> dict:
         raise ValueError(f"installer {installer['name']} has no SHA-256 digest in the release feed")
     checksums = next((asset for asset in assets if asset["kind"] == "checksums"), None)
     published_at = release.get("published_at") or release.get("created_at") or ""
+    channel = "beta" if release.get("prerelease") else "stable"
+    release_url = release.get("html_url") or f"https://github.com/{config['owner']}/{config['repo']}/releases/tag/{tag}"
     return {
         "schemaVersion": 1,
         "version": version,
         "tag": tag,
         "name": release.get("name") or f"Mourningstar Launcher {tag}",
-        "channel": "stable",
+        "channel": channel,
         "platform": "windows",
         "architecture": "x64",
         "publishedAt": published_at,
-        "releaseUrl": release.get("html_url") or f"https://github.com/{config['owner']}/{config['repo']}/releases/tag/{tag}",
+        "releaseUrl": release_url,
         "releaseNotes": release.get("body") or "",
-        "releaseNotesUrl": f"{config['siteUrl']}releases/#{tag}",
+        "releaseNotesUrl": f"{config['siteUrl']}releases/#{tag}" if channel == "stable" else release_url,
         "download": {
             "name": installer["name"],
             "size": installer["size"],
@@ -235,20 +237,21 @@ def normalize_release(release: dict, config: dict, generated_at: str) -> dict:
     }
 
 
-def collect_releases(raw: list[dict], config: dict, generated_at: str) -> list[dict]:
+def collect_releases(raw: list[dict], config: dict, generated_at: str) -> dict[str, list[dict]]:
     candidates = [
         release
         for release in raw
-        if not release.get("draft") and not release.get("prerelease") and find_installer_asset(release)
+        if not release.get("draft") and find_installer_asset(release)
     ]
     candidates.sort(key=lambda item: item.get("published_at") or item.get("created_at") or "", reverse=True)
-    releases = []
+    releases = {"stable": [], "beta": []}
     for release in candidates:
         try:
-            releases.append(normalize_release(release, config, generated_at))
+            item = normalize_release(release, config, generated_at)
+            releases[item["channel"]].append(item)
         except ValueError as exc:
             print(f"warning: skipping release: {exc}", file=sys.stderr)
-    if not releases:
+    if not releases["stable"]:
         raise SystemExit("error: no stable release with an installer asset was found")
     return releases
 
@@ -1385,7 +1388,8 @@ def main() -> int:
     config = load_config()
     generated_at = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
     raw = load_raw_releases(args, config)
-    releases = collect_releases(raw, config, generated_at)
+    channels = collect_releases(raw, config, generated_at)
+    releases = channels["stable"]
     latest = releases[0]
     ctx = {
         "config": config,
@@ -1407,20 +1411,19 @@ def main() -> int:
         (output / "assets").mkdir(parents=True, exist_ok=True)
         shutil.copyfile(license_path, output / "assets" / "LICENSE.txt")
 
-    # Static update API.  /api/latest.json is the friendly alias; /api/v1 is
-    # the versioned contract documented in docs/API.md.
-    write_json(output / "api" / "latest.json", latest)
-    write_json(output / "api" / "v1" / "latest.json", latest)
-    write_json(output / "api" / "releases.json", {
-        "schemaVersion": 1,
-        "generatedAt": generated_at,
-        "releases": releases,
-    })
-    write_json(output / "api" / "v1" / "releases.json", {
-        "schemaVersion": 1,
-        "generatedAt": generated_at,
-        "releases": releases,
-    })
+    # Existing endpoints keep the stable feed and its original response shape.
+    api = output / "api"
+    for channel, items in channels.items():
+        feed = {"schemaVersion": 1, "generatedAt": generated_at, "releases": items}
+        head = items[0] if items else {
+            "schemaVersion": 1, "channel": channel, "generatedAt": generated_at, "latest": None,
+        }
+        paths = [api / "v1" / channel]
+        if channel == "stable":
+            paths.extend((api, api / "v1"))
+        for path in paths:
+            write_json(path / "latest.json", head)
+            write_json(path / "releases.json", feed)
 
     # HTML pages.
     write_text(output / "index.html", render_home(ctx, "en"))

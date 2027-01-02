@@ -177,6 +177,7 @@ public sealed partial class Workspace
         {
             app = Constants.AppName,
             version = Constants.Version,
+            launcherUpdateChannel = LauncherUpdateChannel,
             engine = Constants.Engine,
             gameDir = dir ?? "",
             gameDirValid = valid,

@@ -29,7 +29,7 @@
     M('Dark Cache Collector', '暗色缓存收集', '1.0.0', 'Local Author', false, null, {}),
   ];
   const status = {
-    app: '哀星启动器', version: '1.0.4-a', engine: 'Tauri 2 + C#/.NET 8',
+    app: '哀星启动器', version: '1.0.4', engine: 'Tauri 2 + C#/.NET 8', launcherUpdateChannel: 'stable',
     gameDir: 'D:\\SteamLibrary\\steamapps\\common\\Warhammer 40,000 Darkside', gameDirValid: true,
     modsDir: 'D:\\SteamLibrary\\steamapps\\common\\Warhammer 40,000 Darkside\\mods', total: 18, enabled: 8,
     gameRunning: false, simulatedGameRunning: false,
@@ -118,6 +118,7 @@
     if (method === 'performance_optimization_apply') return { ok: true, changed: true, backupAvailable: true, message: '性能优化已应用（测试）' };
     if (method === 'performance_optimization_restore') return { ok: true, restored: true, message: '已还原原始配置（测试）' };
     if (method === 'launcher_update_download_cancel') return { ok: true, cancelled: true, message: '已取消启动器更新下载' };
+    if (method === 'launcher_update_set_channel') return { ok: true, channel: params.channel === 'beta' ? 'beta' : 'stable' };
     if (method === 'nexus_download_official_start') return { ok: true, started: true, running: true, jobId: 1 };
     if (method === 'nexus_download_official_status') return { ok: true, jobId: 1, running: false, cancelled: false, percent: 100, downloaded: 1024, total: 1024, stage: '正在校验并安装 Mod…', result: { ok: true, message: '安装完成（测试）' }, error: '' };
     if (method === 'nexus_download_official_cancel') return { ok: true, cancelled: true, message: '已取消 Mod 下载' };

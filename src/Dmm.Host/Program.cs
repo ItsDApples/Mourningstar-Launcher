@@ -161,7 +161,7 @@ internal static class Program
     private static long _launcherUpdateJobCounter;
     private static NexusCheckJob _launcherUpdateJob = new();
 
-    private static object StartLauncherUpdateCheck(Workspace ws)
+    private static object StartLauncherUpdateCheck(Workspace ws, string channel)
     {
         long jobId;
         lock (LauncherUpdateJobGate)
@@ -175,7 +175,7 @@ internal static class Program
         {
             object? result = null;
             string? error = null;
-            try { result = ws.CheckLauncherUpdate(); }
+            try { result = ws.CheckLauncherUpdate(channel); }
             catch (Exception ex) { error = ex.Message; }
             lock (LauncherUpdateJobGate)
             {
@@ -361,13 +361,14 @@ internal static class Program
         "nexus_check_installed" => ws.NexusCheckInstalledMods(),
         "nexus_check_installed_start" => StartNexusCheck(ws),
         "nexus_check_installed_status" => NexusCheckStatus(),
-        "launcher_update_check" => ws.CheckLauncherUpdate(),
-        "launcher_update_check_start" => StartLauncherUpdateCheck(ws),
+        "launcher_update_check" => ws.CheckLauncherUpdate(Str(p, "channel")),
+        "launcher_update_check_start" => StartLauncherUpdateCheck(ws, Str(p, "channel")),
         "launcher_update_check_status" => LauncherUpdateCheckStatus(),
         "launcher_update_download_start" => ws.StartLauncherUpdateDownload(Bool(p, "accelerated", false)),
         "launcher_update_download_status" => ws.GetLauncherUpdateDownloadStatus(),
         "launcher_update_download_cancel" => ws.CancelLauncherUpdateDownload(IntOpt(p, "jobId")),
         "launcher_update_install" => ws.InstallLauncherUpdate(),
+        "launcher_update_set_channel" => ws.SetLauncherUpdateChannel(Str(p, "channel")),
         "nexus_check_updates" => ws.NexusCheckUpdates(),
         "nexus_auto_update" => ws.NexusAutoUpdate(),
         "nexus_untrack" => ws.NexusUntrack(Int(p, "modId", 0)),

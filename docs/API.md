@@ -22,6 +22,12 @@ https://itsdapples.github.io/Mourningstar-Launcher/
 | `GET /api/v1/latest.json` | **Versioned latest stable release.** Use this in launchers. |
 | `GET /api/releases.json` | Recent stable releases, for changelog or history views (alias). |
 | `GET /api/v1/releases.json` | Versioned recent-stable-releases feed. |
+| `GET /api/v1/stable/latest.json` | Explicit stable endpoint; same response as `/api/v1/latest.json`. |
+| `GET /api/v1/stable/releases.json` | Explicit stable release history. |
+| `GET /api/v1/beta/latest.json` | Latest published GitHub pre-release with an eligible installer. |
+| `GET /api/v1/beta/releases.json` | Published pre-release history, newest first. |
+
+The GitHub Release **pre-release** flag selects `beta`; regular releases stay in `stable` even if their tags have a suffix. Drafts are excluded from both feeds. A beta release uses the same release object shown below with `channel: "beta"` and links to its GitHub Release for notes. If no eligible beta exists, its history returns `releases: []` and its latest endpoint returns HTTP 200 with `{ "schemaVersion": 1, "channel": "beta", "generatedAt": "…", "latest": null }`. Clients should treat this as no beta available, not as a stable fallback.
 
 All endpoints are plain HTTPS `GET` requests returning UTF-8 JSON. No API key, custom header or authentication is needed. The site is public and static, so it is not affected by GitHub REST API rate limits at request time — point the launcher at the Pages JSON file, not at `api.github.com`.
 

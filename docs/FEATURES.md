@@ -135,8 +135,9 @@ The import dialog separates **Load Order** and **Mods Folder** into two independ
 ## Launcher Auto-Update
 
 - Checks automatically at launcher startup and every 6 hours, plus a manual **Check for Updates** button under Settings → About.
+- Choose **Stable** or **Beta** in Settings → About. Stable reads `/api/v1/stable/latest.json`; Beta reads `/api/v1/beta/latest.json`. The two channels are published independently: normal GitHub Releases feed Stable, while prerelease tags (such as `-beta`) feed Beta. An empty Beta channel reports that no version is available without falling back to Stable.
 - Shows the new version, release notes and published time; download route is selected automatically from the egress IP: mainland China / China regions use the accelerated mirror, other regions use the direct GitHub release URL; either route falls back to the other on failure.
-- Download progress is shown in the global top progress bar; the installer size and SHA-256 are verified before the user is asked to launch it.
+- Download progress is shown in the Task Center; the installer size and SHA-256 are verified before the user is asked to launch it.
 - Temporary failure keeps the current version and does not downgrade; the downloaded installer is stored under `<DataDir>/updates/`.
 
 ## Data & Directories

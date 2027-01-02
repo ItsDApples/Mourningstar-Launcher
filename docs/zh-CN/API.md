@@ -22,6 +22,12 @@ https://itsdapples.github.io/Mourningstar-Launcher/
 | `GET /api/v1/latest.json` | **带版本的正式版最新发布文档**，启动器推荐使用这个地址。 |
 | `GET /api/releases.json` | 最近的稳定版本列表，供更新日志或历史页面使用（别名）。 |
 | `GET /api/v1/releases.json` | 带版本的最近稳定版本列表。 |
+| `GET /api/v1/stable/latest.json` | 显式指定正式渠道，与 `/api/v1/latest.json` 返回相同数据。 |
+| `GET /api/v1/stable/releases.json` | 正式版历史。 |
+| `GET /api/v1/beta/latest.json` | 带有效安装包的最新已发布测试版。 |
+| `GET /api/v1/beta/releases.json` | 已发布测试版历史，按发布时间从新到旧排列。 |
+
+渠道由 GitHub Release 的「预发行」（pre-release）标记决定，不按标签后缀推断；草稿不进入任何渠道。测试版沿用下方版本对象结构，`channel` 为 `beta`，更新说明链接指向 GitHub Release。没有可用测试版时，列表返回 `releases: []`，最新接口仍返回 HTTP 200，内容为 `{ "schemaVersion": 1, "channel": "beta", "generatedAt": "…", "latest": null }`。这表示暂无测试版，不回退到正式版。
 
 所有端点都是普通 HTTPS `GET`，返回 UTF-8 JSON。不需要 API Key、特殊请求头或认证。这是公开的静态文件，启动器读取它时不消耗 GitHub REST API 的调用额度——请让启动器请求 Pages 上的 JSON，而不是 `api.github.com`。
 
