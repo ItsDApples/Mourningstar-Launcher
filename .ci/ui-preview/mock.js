@@ -29,12 +29,12 @@
     M('Dark Cache Collector', '暗色缓存收集', '1.0.0', 'Local Author', false, null, {}),
   ];
   const status = {
-    app: '哀星启动器', version: '1.0.3', engine: 'Tauri 2 + C#/.NET 8',
+    app: '哀星启动器', version: '1.0.4-a', engine: 'Tauri 2 + C#/.NET 8',
     gameDir: 'D:\\SteamLibrary\\steamapps\\common\\Warhammer 40,000 Darkside', gameDirValid: true,
     modsDir: 'D:\\SteamLibrary\\steamapps\\common\\Warhammer 40,000 Darkside\\mods', total: 18, enabled: 8,
     gameRunning: false, simulatedGameRunning: false,
     dmf: { gameDirValid: true, installed: true, missing: [], autopatchOff: false, payloadVersion: 'master 2026-08-19', payloadAvailable: true },
-      patch: { patched: true, toolExists: true, databaseExists: true, missingPatches: [], referenceCount: 1, patchFileCount: 1, databaseHasPatchMarker: true },
+    patch: { patched: true, toolExists: true, databaseExists: true },
     dataDir: 'C:\\Users\\Player\\AppData\\Roaming\\com.itsdapples.mourningstar', backups: 3, profiles: 2,
   };
   const profiles = [

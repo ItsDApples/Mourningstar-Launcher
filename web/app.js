@@ -703,11 +703,6 @@
       el.innerHTML = `<span class="b-text">未检测到完整的 DMF 组件（缺 ${dmf.missing ? dmf.missing.length : 0} 个文件）——没有它所有 Mod 都无法加载。</span>
         <button class="btn accent" id="btnBannerInstall">安装 DMF${dmf.payloadVersion ? ' · ' + esc(dmf.payloadVersion) : ''}</button>`;
       $('btnBannerInstall').onclick = () => installDmf(false);
-    } else if (patch.missingPatches && patch.missingPatches.length) {
-      el.className = 'dmf-banner err';
-      el.innerHTML = `<span class="b-text">DMF 补丁不完整：bundle 数据库引用的 ${patch.missingPatches.length} 个 .patch_999 文件缺失，直接启动会触发 Fatal Error。请先停用 Mod 系统，或到 Steam 验证游戏文件完整性后再重新启用。</span>
-        <button class="btn danger-ghost" id="btnBannerDisablePatch">停用 Mod 系统</button>`;
-      $('btnBannerDisablePatch').onclick = () => patchToggle(false);
     } else {
       el.className = 'dmf-banner warn';
       el.innerHTML = `<span class="b-text">DMF 组件已安装但尚未启用 —— 游戏目前不会加载任何 Mod。</span>
@@ -1503,7 +1498,7 @@
     const rows = [
       ['游戏目录', s.gameDirValid ? '<span class="ok-text">✓ 已识别</span>' : '<span class="err-text">✗ 未找到</span>', true],
       ['DMF 组件', dmf.installed ? '<span class="ok-text">✓ 已就绪</span>' : `<span class="err-text">✗ 不完整${dmf.missing && dmf.missing.length ? '（缺 ' + dmf.missing.length + ' 项）' : ''}</span>`, true],
-      ['Mod 加载', patch.missingPatches && patch.missingPatches.length ? `<span class="err-text">✗ 补丁不完整（缺 ${patch.missingPatches.length} 个 patch_999）</span>` : (patch.patched ? '<span class="ok-text">✓ 已启用（数据库已打补丁）</span>' : '<span class="warn-text">— 未启用</span>'), true],
+      ['Mod 加载', patch.patched ? '<span class="ok-text">✓ 已启用（数据库已打补丁）</span>' : '<span class="warn-text">— 未启用</span>', true],
       ['内置组件版本', esc(dmf.payloadVersion || (dmf.payloadAvailable ? '已内置' : '未找到 dmf_payload')), true],
       ['数据目录', esc(s.dataDir), true],
     ];

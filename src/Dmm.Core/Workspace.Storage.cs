@@ -51,14 +51,9 @@ public sealed partial class Workspace
     private (int Deleted, long Freed) CleanupBackupsCore()
     {
         if (!Directory.Exists(Paths.BackupsDir)) return (0, 0);
-        // 性能工具与 DMF 补丁的原始文件是回滚/还原的唯一来源，不参与旧备份清理。
+        // 性能工具保留的原始文件是“还原”按钮的唯一来源，不参与旧备份清理。
         var entries = Directory.EnumerateFileSystemEntries(Paths.BackupsDir)
-            .Where(p =>
-            {
-                var name = Path.GetFileName(p);
-                return !name.Equals("performance", StringComparison.OrdinalIgnoreCase)
-                    && !name.Equals("dmf_patch_original", StringComparison.OrdinalIgnoreCase);
-            }).ToList();
+            .Where(p => !string.Equals(Path.GetFileName(p), "performance", StringComparison.OrdinalIgnoreCase)).ToList();
         var times = entries.ToDictionary(p => p, EntryWriteTimeUtc, StringComparer.OrdinalIgnoreCase);
         var toDelete = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var retentionDays = Math.Clamp(Config.BackupRetentionDays, 1, 3650);
