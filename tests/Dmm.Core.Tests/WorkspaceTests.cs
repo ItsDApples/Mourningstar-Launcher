@@ -190,6 +190,7 @@ public sealed class WorkspaceTests : IDisposable
         var db = Path.Combine(_game, "bundle", "bundle_database.data");
         File.WriteAllText(db, "vanilla database", Encoding.ASCII);
         Assert.Contains("\"ok\": true", JsonDefaults.ToJson(_ws.InstallDmf()));
+        Directory.CreateDirectory(Path.Combine(_game, "mods", "dmf"));
         File.WriteAllText(Path.Combine(_game, "mods", "dmf", "extra_settings.dat"), "user dmf data");
         File.WriteAllText(Path.Combine(_game, "bundle", "9ba626afa44a3aa3.patch_999"), "leftover patch");
 
