@@ -9,10 +9,6 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <div id="globalProgress" class="global-progress hidden" role="status" aria-live="polite">
-    <div class="global-progress-track"><div class="global-progress-bar"></div></div>
-    <div class="global-progress-label" id="globalProgressLabel">正在处理…</div>
-  </div>
   <div id="app">
     <aside class="rail">
       <div class="brand" title="哀星启动器 · Mourningstar">
@@ -499,6 +495,24 @@
           </div>
         </div>
       </section>
+        <section class="view" id="view-tasks">
+          <div class="task-center-head">
+            <div>
+              <h2>任务中心</h2>
+              <p>下载、导入导出、备份与 Mod 操作都在这里显示进度；进行中的任务可以随时取消。</p>
+            </div>
+            <button id="btnClearFinishedTasks" class="btn">清除已结束任务</button>
+          </div>
+          <div id="taskSummary" class="task-summary">暂无任务</div>
+          <div id="taskGrid" class="task-grid" aria-live="polite"></div>
+          <div id="taskEmpty" class="task-empty">
+            <div class="task-empty-icon">
+              <svg viewBox="0 0 24 24"><path d="M12 4v10M8 10.5l4 4 4-4M5 19h14"/></svg>
+            </div>
+            <h3>还没有任务</h3>
+            <p>检查更新、下载 Nexus Mod、导入导出整合包或执行备份时，任务会以磁贴形式显示在这里。</p>
+          </div>
+        </section>
       </main>
 
       <footer class="statusbar">
@@ -509,6 +523,10 @@
     </div>
   </div>
 
+  <button id="taskFab" class="task-fab" title="任务中心" aria-label="打开任务中心">
+    <svg viewBox="0 0 24 24"><path d="M12 4v10M8 10.5l4 4 4-4M5 19h14"/></svg>
+    <span id="taskFabBadge" class="task-fab-badge hidden">0</span>
+  </button>
   <div id="toastHost" class="toast-host" aria-live="polite"></div>
   <div id="modContextMenu" class="ctx-menu hidden" role="menu" aria-label="模组操作" tabindex="-1"></div>
   <div id="modalRoot" class="modal-root hidden" role="dialog" aria-modal="true"></div>

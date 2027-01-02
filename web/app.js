@@ -112,6 +112,7 @@
     nexus: ['Nexus 发现', '搜索、下载并自动更新 Nexus Mods 上的暗潮模组'],
     settings: ['设置', '通用、外观主题、备份与缓存清理、关于'],
     treasure: ['百宝箱', '常用文档及网址、妙妙工具'],
+    tasks: ['任务中心', '查看下载与处理进度，可随时取消'],
   };
   const BACKUP_TYPE = { pack: '整合包备份', dmf: 'DMF 备份', manual: '手动快照', load_order: '清单备份' };
 
@@ -165,21 +166,223 @@
     // myMods: [],      // 模组库功能暂时停用
     // myModsData: null, // 模组库功能暂时停用
   };
+  /* ---------------- 任务中心（替代顶部全局进度条） ---------------- */
+  const TASK_TITLES = {
+    'save-order': '保存加载顺序',
+    'apply-profile': '应用预设',
+    'backup-restore': '恢复备份',
+    'launcher-update': '下载启动器更新',
+    'storage-cleanup': '清理备份与缓存',
+    'shader-build': '校验 / 重建着色器缓存',
+    'dmf-install': '安装 / 更新 DMF',
+    'dmf-toggle': '启用 / 停用 DMF',
+    'pack-import': '导入整合包',
+    'pack-export': '导出整合包',
+    'nexus-download': '下载 Nexus Mod',
+    'nexus-check': '检查 Mod 更新',
+    'nexus-batch-update': '批量更新 Nexus Mod',
+    'official-launch': '通过原版启动器启动',
+    'perf-frame-install': '安装帧生成解锁',
+    'perf-frame-restore': '还原原版 dbghelp.dll',
+    'perf-opt-apply': '应用性能优化',
+    'perf-opt-restore': '还原性能优化配置',
+    'backup-create': '创建备份',
+    'diag-export': '导出诊断包',
+  };
+  const TASK_ICON_PATHS = {
+    download: '<path d="M12 3.5v10.5M7.8 10.2 12 14.4l4.2-4.2M4.5 19.5h15"/>',
+    import: '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M4.5 19.5h15"/>',
+    export: '<path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M4.5 19.5h15"/>',
+    check: '<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 5.5v3.6h3.6M8.5 12l2.3 2.3 4.7-4.7"/>',
+    backup: '<path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.4M3.5 3.8v4.6h4.6M12 7.6V12l3 1.8"/>',
+    launch: '<path d="M8 5.5v13l11-6.5z"/>',
+    tool: '<path d="M4 7h16M4 12h16M4 17h16"/><circle cx="8.5" cy="7" r="1.7"/><circle cx="15.5" cy="12" r="1.7"/><circle cx="10.5" cy="17" r="1.7"/>',
+  };
   const activeActivities = new Map();
-  function renderActivityBar() {
-    const box = $('globalProgress'); if (!box) return;
-    const labels = Array.from(activeActivities.values());
-    if (!labels.length) { box.classList.add('hidden'); return; }
-    box.classList.remove('hidden');
-    $('globalProgressLabel').textContent = labels.length > 1 ? `${labels[0]}（另有 ${labels.length - 1} 项处理中）` : labels[0];
+  const taskState = { seq: 1, tasks: [] };
+  const clampTaskPercent = (v) => Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
+  function taskIconKey(key) {
+    if (/nexus-(download|batch)/.test(key) || key === 'launcher-update') return 'download';
+    if (key === 'pack-import') return 'import';
+    if (key === 'pack-export') return 'export';
+    if (/nexus-check|deps|order|rebuild|update/.test(key)) return 'check';
+    if (/backup|restore|restore/.test(key)) return 'backup';
+    if (/launch/.test(key)) return 'launch';
+    return 'tool';
   }
-  function beginActivity(key, label) { activeActivities.set(key, label); renderActivityBar(); }
-  function updateActivity(key, label) { if (activeActivities.has(key)) { activeActivities.set(key, label); renderActivityBar(); } }
-  function endActivity(key) { if (activeActivities.delete(key)) renderActivityBar(); }
-  async function withActivity(key, label, work) {
-    beginActivity(key, label);
-    try { return await work(); } finally { endActivity(key); }
+  function taskClock(ts) {
+    const d = new Date(ts); const p = (n) => String(n).padStart(2, '0');
+    return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
   }
+  function taskDuration(task) {
+    const end = task.finishedAt || Date.now();
+    const sec = Math.max(0, Math.round((end - task.createdAt) / 1000));
+    if (sec < 60) return `${sec} 秒`;
+    const m = Math.floor(sec / 60); const s = sec % 60;
+    return s ? `${m} 分 ${s} 秒` : `${m} 分`;
+  }
+  function taskTileHtml(task) {
+    const pct = clampTaskPercent(task.percent);
+    const statusText = { running: '进行中', success: '已完成', error: '失败', cancelled: '已取消' }[task.status] || task.status;
+    const statusLabel = task.status === 'error' ? (task.error || task.label || '执行失败') : (task.label || statusText);
+    const stage = task.stage || (task.status === 'running' && task.autoProgress ? '处理中（估算进度）' : '');
+    const icon = TASK_ICON_PATHS[taskIconKey(task.key)] || TASK_ICON_PATHS.tool;
+    const action = task.status === 'running'
+      ? `<button class="btn small task-cancel-btn" data-task-action="cancel" data-task-id="${task.id}" title="取消这个任务">取消任务</button>`
+      : `<button class="btn small task-dismiss-btn" data-task-action="dismiss" data-task-id="${task.id}" title="从任务中心移除">移除</button>`;
+    return `<article class="task-tile task-${task.status}" data-task-id="${task.id}">
+      <div class="task-tile-top">
+        <span class="task-kind" aria-hidden="true"><svg viewBox="0 0 24 24">${icon}</svg></span>
+        <span class="task-state"><i></i>${esc(statusText)}</span>
+      </div>
+      <h3 title="${esc(task.title)}">${esc(task.title)}</h3>
+      <p class="task-detail" title="${esc(statusLabel)}">${esc(statusLabel)}</p>
+      <div class="task-progress-row">
+        <span class="task-percent">${pct}<small>%</small></span>
+        <span class="task-stage" title="${esc(stage)}">${esc(stage)}</span>
+      </div>
+      <div class="task-bar" role="progressbar" aria-label="${esc(task.title)} 进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>
+      <div class="task-tile-foot">
+        <span class="task-time">${esc(taskClock(task.createdAt))} · ${esc(taskDuration(task))}</span>
+        ${action}
+      </div>
+    </article>`;
+  }
+  function renderTaskFab() {
+    const btn = $('taskFab'); if (!btn) return;
+    const active = taskState.tasks.filter((t) => t.status === 'running');
+    const badge = $('taskFabBadge');
+    const avg = active.length ? Math.round(active.reduce((sum, t) => sum + clampTaskPercent(t.percent), 0) / active.length) : 0;
+    btn.classList.toggle('has-active', active.length > 0);
+    btn.classList.toggle('active-view', state.view === 'tasks');
+    btn.style.setProperty('--task-progress', `${avg * 3.6}deg`);
+    btn.title = active.length ? `任务中心：${active.length} 个任务进行中（平均 ${avg}%）` : '任务中心';
+    btn.setAttribute('aria-label', btn.title);
+    if (badge) { badge.textContent = String(active.length); badge.classList.toggle('hidden', active.length === 0); }
+  }
+  function renderTasks() {
+    renderTaskFab();
+    const grid = $('taskGrid'); if (!grid) return;
+    const ordered = taskState.tasks.slice().sort((a, b) => {
+      const ar = a.status === 'running' ? 0 : 1; const br = b.status === 'running' ? 0 : 1;
+      return ar - br || b.createdAt - a.createdAt;
+    });
+    const active = taskState.tasks.filter((t) => t.status === 'running').length;
+    const finished = taskState.tasks.length - active;
+    const summary = $('taskSummary');
+    if (summary) summary.textContent = taskState.tasks.length ? `${active} 个进行中 · ${finished} 个已结束 · 共 ${taskState.tasks.length} 个任务` : '暂无任务';
+    grid.innerHTML = ordered.map(taskTileHtml).join('');
+    const empty = $('taskEmpty');
+    if (empty) empty.classList.toggle('hidden', ordered.length > 0);
+    $('btnClearFinishedTasks').disabled = !taskState.tasks.some((t) => t.status !== 'running');
+  }
+  function createTask(key, label, opts = {}) {
+    const now = Date.now();
+    const title = opts.title || TASK_TITLES[key] || String(label || '任务').replace(/[…\.]+$/, '');
+    const task = {
+      id: taskState.seq++, key, title, label: label || '',
+      percent: clampTaskPercent(opts.percent !== undefined ? opts.percent : 5),
+      autoProgress: opts.autoProgress !== false && opts.percent === undefined,
+      status: 'running', cancellable: opts.cancellable !== false,
+      onCancel: typeof opts.onCancel === 'function' ? opts.onCancel : null,
+      stage: opts.stage || '', error: '', cancelRequested: false,
+      createdAt: now, updatedAt: now, finishedAt: 0, jobId: null, detail: '',
+    };
+    taskState.tasks.push(task);
+    if (taskState.tasks.length > 120) taskState.tasks.splice(0, taskState.tasks.length - 120);
+    return task;
+  }
+  function beginActivity(key, label, opts = {}) {
+    let task = activeActivities.get(key);
+    if (task && task.status === 'running') {
+      updateActivity(key, label, opts.percent, opts.stage);
+      return task;
+    }
+    task = createTask(key, label, opts);
+    activeActivities.set(key, task);
+    renderTasks();
+    return task;
+  }
+  function updateActivity(key, label, percent, stage) {
+    const task = activeActivities.get(key); if (!task || task.status !== 'running') return task;
+    if (label) task.label = String(label);
+    if (typeof percent === 'number' && Number.isFinite(percent)) {
+      task.percent = clampTaskPercent(percent); task.autoProgress = false;
+    } else if (label) {
+      const m = /(\d{1,3})\s*%/.exec(task.label);
+      if (m) { task.percent = clampTaskPercent(Number(m[1])); task.autoProgress = false; }
+    }
+    if (stage !== undefined) task.stage = String(stage || '');
+    task.updatedAt = Date.now();
+    renderTasks();
+    return task;
+  }
+  function endActivity(key, result = 'success', detail = '') {
+    const task = activeActivities.get(key); if (!task) return;
+    activeActivities.delete(key);
+    task.updatedAt = Date.now();
+    if (task.status === 'cancelled') { task.finishedAt = task.finishedAt || Date.now(); renderTasks(); return; }
+    task.status = result === 'error' ? 'error' : 'success';
+    task.finishedAt = Date.now();
+    if (task.status === 'success') {
+      task.percent = 100; task.autoProgress = false; task.stage = '';
+      task.label = detail || '任务已完成';
+    } else {
+      task.error = detail || task.error || task.label || '执行失败';
+      task.label = '执行失败'; task.stage = '';
+    }
+    renderTasks();
+  }
+  async function cancelTask(taskId) {
+    const task = taskState.tasks.find((t) => t.id === Number(taskId));
+    if (!task || task.status !== 'running') return;
+    task.cancelRequested = true;
+    task.status = 'cancelled';
+    task.updatedAt = Date.now();
+    task.finishedAt = Date.now();
+    task.label = task.onCancel ? '正在取消…' : '已取消（当前步骤收尾中）';
+    task.stage = '';
+    task.percent = Math.min(task.percent, 99);
+    renderTasks();
+    if (task.onCancel) {
+      try {
+        await task.onCancel(task);
+        if (task.status === 'cancelled') { task.label = '已取消'; task.stage = ''; }
+      } catch (e) {
+        task.error = (e && e.message) ? e.message : String(e);
+        task.label = '取消失败：' + task.error;
+      }
+      renderTasks();
+    }
+  }
+  function clearFinishedTasks() {
+    taskState.tasks = taskState.tasks.filter((t) => t.status === 'running');
+    renderTasks();
+  }
+  async function withActivity(key, label, work, opts = {}) {
+    const task = beginActivity(key, label, opts);
+    try {
+      const result = await work(task);
+      endActivity(key, 'success');
+      return result;
+    } catch (e) {
+      if (task.status !== 'cancelled') endActivity(key, 'error', (e && e.message) ? e.message : String(e));
+      throw e;
+    }
+  }
+  function taskTicker() {
+    const now = Date.now();
+    let changed = false;
+    for (const task of taskState.tasks) {
+      if (task.status !== 'running' || !task.autoProgress) continue;
+      const elapsed = Math.max(0, now - task.createdAt);
+      const estimate = 6 + 89 * (1 - Math.exp(-elapsed / 14000));
+      const next = Math.max(task.percent, Math.min(95, Math.floor(estimate)));
+      if (next > task.percent) { task.percent = next; task.updatedAt = now; changed = true; }
+    }
+    if (changed) renderTasks(); else renderTaskFab();
+  }
+  setInterval(taskTicker, 500);
   const TREASURE_DOCS = [
     {
       title: '暗潮错误代码合集与解决方案',
@@ -1038,6 +1241,7 @@
     }
     if (dl) {
       if (dl.running) text = `正在下载启动器更新 v${dl.version || ''}… ${dl.percent || 0}%`;
+      else if (dl.cancelled) text = '已取消下载启动器更新';
       else if (dl.error) text = '下载失败：' + dl.error;
       else if (dl.ready) text = `更新 v${dl.version || ''} 已下载并通过 SHA-256 校验，可安装`;
     }
@@ -1115,32 +1319,61 @@
     } catch (e) { showErr(e); }
   }
   async function startLauncherUpdateDownload(accelerated = undefined) {
-    if (state.launcherUpdateDownload && state.launcherUpdateDownload.running) { toast('正在下载启动器更新…'); return; }
+    const activeTask = activeActivities.get('launcher-update');
+    if ((state.launcherUpdateDownload && state.launcherUpdateDownload.running) || (activeTask && activeTask.status === 'running')) { toast('正在下载启动器更新，可在任务中心查看进度'); switchView('tasks'); return; }
     const info = state.launcherUpdate;
     if (!info || !info.ok || !info.available) { toast('请先检查更新', 'err'); return; }
     const useAccelerated = accelerated === undefined ? !!info.useAccelerated : !!accelerated;
-    beginActivity('launcher-update', `正在准备下载启动器更新 v${info.latestVersion}…`);
-    let ended = false;
-    const end = () => { if (!ended) { ended = true; endActivity('launcher-update'); } };
+    let backendJobId = 0;
+    const task = beginActivity('launcher-update', `正在准备下载启动器更新 v${info.latestVersion}…`, {
+      title: `下载启动器更新 v${info.latestVersion}`, percent: 0, autoProgress: false,
+      onCancel: async () => {
+        if (backendJobId) await rpc('launcher_update_download_cancel', { jobId: backendJobId });
+      },
+    });
     try {
       const started = await rpc('launcher_update_download_start', { accelerated: useAccelerated });
       if (!started || !started.ok) throw new Error((started && started.error) || '无法开始下载更新');
-      state.launcherUpdateDownload = { running: true, percent: 0, version: started.version || info.latestVersion, fileName: started.fileName || '' };
+      backendJobId = Number(started.jobId) || 0; task.jobId = backendJobId;
+      state.launcherUpdateDownload = { running: true, percent: 0, version: started.version || info.latestVersion, fileName: started.fileName || '', jobId: backendJobId };
       renderLauncherUpdateUi();
       let st = null;
       for (let i = 0; i < 7200; i++) {
+        if (task.cancelRequested) break;
         await new Promise((resolve) => setTimeout(resolve, 500));
+        if (task.cancelRequested) break;
         st = await rpc('launcher_update_download_status');
         if (!st || !st.ok) throw new Error((st && st.error) || '读取下载进度失败');
         state.launcherUpdateDownload = st;
         renderLauncherUpdateUi();
-        updateActivity('launcher-update', `正在下载启动器更新 v${st.version || info.latestVersion}… ${st.percent || 0}%`);
+        if (task.cancelRequested || st.cancelled) {
+          if (st.cancelled && !task.cancelRequested) { task.cancelRequested = true; task.status = 'cancelled'; task.finishedAt = Date.now(); task.label = '已取消'; }
+          endActivity('launcher-update');
+          state.launcherUpdateDownload = { ...st, running: false, cancelled: true };
+          renderLauncherUpdateUi();
+          return;
+        }
+        const pct = Number.isFinite(st.percent) ? st.percent : 0;
+        const sizeDetail = st.total ? `${fmtBytes(st.downloaded || 0)} / ${fmtBytes(st.total)}` : '';
+        updateActivity('launcher-update', `正在下载启动器更新 v${st.version || info.latestVersion}… ${pct}%`, pct, sizeDetail || (st.running ? '正在下载安装包' : '正在校验安装包'));
         if (!st.running) break;
       }
+      if (task.cancelRequested) {
+        endActivity('launcher-update');
+        state.launcherUpdateDownload = { ...(state.launcherUpdateDownload || {}), running: false, cancelled: true };
+        renderLauncherUpdateUi();
+        return;
+      }
       if (!st) throw new Error('读取下载进度失败');
+      if (st.cancelled) {
+        endActivity('launcher-update');
+        state.launcherUpdateDownload = { ...st, running: false, cancelled: true };
+        renderLauncherUpdateUi();
+        return;
+      }
       if (st.error) throw new Error(st.error);
       if (!st.ready) throw new Error('启动器更新下载未完成');
-      end();
+      endActivity('launcher-update', 'success', '下载完成，已通过 SHA-256 校验');
       const install = await modal({
         title: '启动器更新已下载',
         text: `${info.name || ('新版本 v' + info.latestVersion)} 安装包已通过 SHA-256 校验。\n\n是否立即启动安装程序？如安装程序提示启动器正在运行，请先退出启动器，安装完成后重新打开新版。`,
@@ -1148,10 +1381,16 @@
       });
       if (install) await installLauncherUpdate();
     } catch (e) {
+      if (task.cancelRequested) {
+        state.launcherUpdateDownload = { ...(state.launcherUpdateDownload || {}), running: false, cancelled: true };
+        renderLauncherUpdateUi(); endActivity('launcher-update'); return;
+      }
+      const message = (e && e.message) ? e.message : String(e);
       state.launcherUpdateDownload = { ...(state.launcherUpdateDownload || {}), running: false, error: (e && e.message) ? e.message : String(e) };
       renderLauncherUpdateUi();
+      endActivity('launcher-update', 'error', message);
       showErr(e);
-    } finally { end(); }
+    } finally { endActivity('launcher-update'); }
   }
   function renderSettings() {
     const s = state.status; if (!s) return;
@@ -1559,11 +1798,12 @@
     return !!m && Number(m[1]) === Number(plan.modId) && Number(m[2]) === Number(plan.fileId);
   }
 
-  async function waitForNxmLink(plan, timeoutMs = 5 * 60 * 1000) {
+  async function waitForNxmLink(plan, timeoutMs = 5 * 60 * 1000, task = null) {
     state.nexusNxmWaiting = true;
     const deadline = Date.now() + timeoutMs;
     try {
       while (Date.now() < deadline) {
+        if (task && task.cancelRequested) return '';
         let links = [];
         try { links = await rpc('nexus_take_nxm_links'); } catch { links = []; }
         if (Array.isArray(links) && links.length) {
@@ -1576,14 +1816,58 @@
     } finally { state.nexusNxmWaiting = false; }
   }
 
+  async function runNexusDownloadJob(task, token, nxmUrl, modName) {
+    const started = await rpc('nexus_download_official_start', { token, nxmUrl });
+    if (!started || !started.ok) throw new Error((started && started.error) || '无法开始 Nexus 下载任务');
+    task.jobId = Number(started.jobId) || 0;
+    for (let i = 0; i < 3600; i++) {
+      if (task.cancelRequested) return { ok: false, cancelled: true };
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      if (task.cancelRequested) return { ok: false, cancelled: true };
+      let st;
+      try { st = await rpc('nexus_download_official_status', { jobId: task.jobId }); }
+      catch (e) { throw new Error('读取 Nexus 下载进度失败：' + ((e && e.message) ? e.message : String(e))); }
+      if (!st || !st.ok) throw new Error((st && st.error) || '读取 Nexus 下载进度失败');
+      if (st.cancelled || task.cancelRequested) return { ok: false, cancelled: true };
+      if (st.error) throw new Error(st.error);
+      const pct = Number.isFinite(st.percent) ? st.percent : 0;
+      const sizeDetail = st.total ? `${fmtBytes(st.downloaded || 0)} / ${fmtBytes(st.total)}` : '';
+      updateActivity('nexus-download', `${st.stage || ('正在下载 ' + modName + '…')} ${pct}%`, pct, sizeDetail || st.stage || '');
+      if (!st.running) return st.result || { ok: false, error: 'Nexus 下载任务未返回结果' };
+    }
+    throw new Error('Nexus 下载超时');
+  }
+
   async function browserInstallNexusMod(modId, fileId = null, targetName = null, label = '', opts = {}) {
     const key = 'nexus-download';
-    beginActivity(key, '正在准备 Nexus 下载…');
-    try { return await browserInstallNexusModCore(modId, fileId, targetName, label, opts); }
-    finally { endActivity(key); }
+    const task = beginActivity(key, '正在准备 Nexus 下载…', {
+      title: `下载 ${label || 'Nexus Mod'}`, percent: 0, autoProgress: false,
+      onCancel: async (t) => { if (t.jobId) await rpc('nexus_download_official_cancel', { jobId: t.jobId }); },
+    });
+    state.currentNexusDownloadTask = task;
+    try {
+      const r = await browserInstallNexusModCore(modId, fileId, targetName, label, opts, task);
+      if (task.cancelRequested || (r && r.cancelled)) {
+        if (!task.cancelRequested) { task.cancelRequested = true; task.status = 'cancelled'; task.finishedAt = Date.now(); task.label = '已取消'; }
+        endActivity(key); return { ok: false, cancelled: true };
+      }
+      if (r && r.ok) endActivity(key, 'success', '下载并安装完成');
+      else endActivity(key, 'error', (r && r.error) || 'Nexus 下载失败');
+      return r;
+    } catch (e) {
+      if (task.cancelRequested) { endActivity(key); return { ok: false, cancelled: true }; }
+      endActivity(key, 'error', (e && e.message) ? e.message : String(e));
+      throw e;
+    } finally {
+      if (state.currentNexusDownloadTask === task) state.currentNexusDownloadTask = null;
+      endActivity(key);
+    }
   }
-  async function browserInstallNexusModCore(modId, fileId = null, targetName = null, label = '', opts = {}) {
+  async function browserInstallNexusModCore(modId, fileId = null, targetName = null, label = '', opts = {}, task = null) {
+    if (task && task.cancelRequested) return { ok: false, cancelled: true };
+    updateActivity('nexus-download', '正在准备 Nexus 下载…', 3, '准备下载');
     if (!(await ensureNexusApiKeyForDownload())) return { ok: false, cancelled: true };
+    if (task && task.cancelRequested) return { ok: false, cancelled: true };
     let plan;
     try { plan = await rpc('nexus_prepare_download', { modId, fileId: fileId == null ? null : fileId, targetName: targetName || '' }); }
     catch (e) { return { ok: false, error: (e && e.message) ? e.message : String(e) }; }
@@ -1591,10 +1875,9 @@
       if (plan && plan.needKey) { await ensureNexusApiKeyForDownload(); return { ok: false, cancelled: true }; }
       return plan || { ok: false, error: '无法准备 Nexus 下载' };
     }
-    updateActivity('nexus-download', `正在请求 ${plan.modName || label || 'Mod'} 的 Nexus 官方下载授权…`);
-    let r;
-    try { r = await rpc('nexus_download_official', { token: plan.token, nxmUrl: '' }); }
-    catch (e) { return { ok: false, error: 'Nexus 官方下载请求失败：' + ((e && e.message) ? e.message : String(e)) }; }
+    updateActivity('nexus-download', `正在请求 ${plan.modName || label || 'Mod'} 的官方下载授权…`, 5, '请求 Nexus 官方下载授权');
+    let r = await runNexusDownloadJob(task || { cancelRequested: false, jobId: 0 }, plan.token, '', plan.modName || label || 'Mod');
+    if (task && task.cancelRequested) return { ok: false, cancelled: true };
     if (r && r.ok) return r;
     if (r && r.needKey) { await ensureNexusApiKeyForDownload(); return { ok: false, cancelled: true }; }
     if (r && r.invalidKey) {
@@ -1616,12 +1899,13 @@
       if (!go) return { ok: false, cancelled: true };
       try { await rpc('open_url', { url: r.pageUrlNmm }); }
       catch (e) { return { ok: false, error: '打开浏览器失败：' + ((e && e.message) ? e.message : String(e)) }; }
-      updateActivity('nexus-download', '等待在浏览器中点击 Mod Manager Download…');
-      const nxm = await waitForNxmLink(plan);
+      updateActivity('nexus-download', '等待在浏览器中点击 Mod Manager Download…', 5, '等待浏览器授权');
+      const nxm = await waitForNxmLink(plan, 5 * 60 * 1000, task);
+      if (task && task.cancelRequested) return { ok: false, cancelled: true };
       if (!nxm) return { ok: false, error: '等待 Mod Manager Download 回调超时；请确认浏览器允许打开 nxm:// 协议后重试' };
-      updateActivity('nexus-download', `已收到下载授权，正在下载并安装 ${plan.modName || label || 'Mod'}…`);
-      try { r = await rpc('nexus_download_official', { token: plan.token, nxmUrl: nxm }); }
-      catch (e) { return { ok: false, error: 'Nexus 下载请求失败：' + ((e && e.message) ? e.message : String(e)) }; }
+      updateActivity('nexus-download', `已收到下载授权，正在下载并安装 ${plan.modName || label || 'Mod'}…`, 5, '开始下载');
+      r = await runNexusDownloadJob(task || { cancelRequested: false, jobId: 0 }, plan.token, nxm, plan.modName || label || 'Mod');
+      if (task && task.cancelRequested) return { ok: false, cancelled: true };
       if (r && r.ok) return r;
       if (r && r.nxmExpired) return { ok: false, error: r.error || 'Nexus 下载授权已过期，请在浏览器 Mod 页面重新点击 Mod Manager Download' };
       return r || { ok: false, error: 'Nexus 下载失败' };
@@ -1691,7 +1975,7 @@
     if (state.modUpdatesChecking) { if (manual) toast('正在检查更新，请稍候…'); return; }
     if (!state.status || !state.status.gameDirValid) { if (manual) toast('请先设置正确的游戏目录', 'err'); return; }
     state.modUpdatesChecking = true;
-    beginActivity('nexus-check', manual ? '正在检查 Mod 更新…' : '正在自动检查 Mod 更新…');
+    const checkTask = beginActivity('nexus-check', manual ? '正在检查 Mod 更新…' : '正在自动检查 Mod 更新…', { title: '检查 Mod 更新', percent: 3 });
     const btn = $('btnCheckModUpdates');
     if (btn) { btn.disabled = true; btn.textContent = '检查中…'; }
     if (!manual && state.view === 'mods') {
@@ -1705,7 +1989,9 @@
       let r = null;
       const deadline = Date.now() + 10 * 60 * 1000;
       while (Date.now() < deadline) {
+        if (checkTask.cancelRequested) return;
         await new Promise((resolve) => setTimeout(resolve, 350));
+        if (checkTask.cancelRequested) return;
         const st = await rpc('nexus_check_installed_status');
         if (!st || !st.ok) throw new Error((st && st.error) || '读取检查进度失败');
         if (Number(st.jobId) !== jobId) continue;
@@ -1714,6 +2000,7 @@
         r = st.result;
         break;
       }
+      if (checkTask.cancelRequested) return;
       if (!r) throw new Error('检查更新超时，请稍后重试');
       if (!r.ok) throw new Error(r.error || '检查更新失败');
       state.modUpdates = r.updates || [];
@@ -1741,8 +2028,11 @@
         else toast('自动更新需要先在 Nexus 页面配置并验证 API Key', 'err');
       }
     } catch (e) {
-      if (manual || !opts.silent) showErr(e);
-      if (state.view === 'mods') renderModUpdateBanner();
+      if (!checkTask.cancelRequested) {
+        endActivity('nexus-check', 'error', (e && e.message) ? e.message : String(e));
+        if (manual || !opts.silent) showErr(e);
+        if (state.view === 'mods') renderModUpdateBanner();
+      }
     } finally {
       endActivity('nexus-check');
       state.modUpdatesChecking = false;
@@ -1807,23 +2097,30 @@
       if (!(await ensureNexusApiKeyForDownload())) return false;
     }
     state.nexusBusy = true;
-    beginActivity('nexus-batch-update', `正在更新 ${names.length} 个 Mod…`);
+    const batchTask = beginActivity('nexus-batch-update', `正在更新 ${names.length} 个 Mod…`, {
+      title: `批量更新 ${names.length} 个 Mod`, percent: 0, autoProgress: false,
+      onCancel: async () => { const child = state.currentNexusDownloadTask; if (child && child.status === 'running') await cancelTask(child.id); },
+    });
     const pending = [...state.modUpdates];
     const succeeded = []; const failed = [];
+    let wasCancelled = false;
     try {
       for (let i = 0; i < names.length; i++) {
+        if (batchTask.cancelRequested) { wasCancelled = true; break; }
         const u = pending.find((x) => x.modName === names[i]);
         if (!u) continue;
-        updateActivity('nexus-batch-update', `正在更新 ${u.nexusName || u.modName}（${i + 1}/${names.length}）：v${u.localVersion} → v${u.latestVersion}…`);
+        const basePercent = Math.round((i / names.length) * 100);
+        updateActivity('nexus-batch-update', `正在更新 ${u.nexusName || u.modName}（${i + 1}/${names.length}）：v${u.localVersion} → v${u.latestVersion}…`, basePercent, `第 ${i + 1} / ${names.length} 个 Mod`);
         try {
           const r = await browserInstallNexusMod(u.modId, null, u.modName, u.nexusName || u.modName);
-          if (r && r.ok) succeeded.push(u.modName);
+          if (r && r.ok) { succeeded.push(u.modName); updateActivity('nexus-batch-update', `已完成 ${u.nexusName || u.modName}（${i + 1}/${names.length}）`, Math.round(((i + 1) / names.length) * 100), `第 ${i + 1} / ${names.length} 个 Mod`); }
           else {
             failed.push({ name: u.modName, error: (r && r.error) || '更新失败' });
-            if (r && r.cancelled) break;
+            if (r && r.cancelled) { wasCancelled = true; break; }
           }
         } catch (e) { failed.push({ name: u.modName, error: e && e.message ? e.message : String(e) }); }
       }
+      if (wasCancelled && batchTask.status === 'running') { batchTask.cancelRequested = true; batchTask.status = 'cancelled'; batchTask.finishedAt = Date.now(); batchTask.label = '已取消'; }
       state.modUpdates = pending.filter((u) => !succeeded.includes(u.modName));
       state.modUpdatesCheckedAt = new Date().toISOString();
       await refreshAll(false);
@@ -1831,9 +2128,13 @@
       renderModUpdateBanner();
       renderMods();
       if (state.view === 'nexus') renderNexusResults();
+      if (wasCancelled) return false;
       if (succeeded.length) toast(`更新完成：成功 ${succeeded.length} 个${failed.length ? `，失败 ${failed.length} 个` : ''}`, 'ok');
       if (failed.length) toast(`更新失败：${failed.slice(0, 2).map((f) => `${f.name}（${f.error}）`).join('；')}${failed.length > 2 ? ' …' : ''}`, 'err');
       return failed.length === 0;
+    } catch (e) {
+      endActivity('nexus-batch-update', 'error', (e && e.message) ? e.message : String(e));
+      throw e;
     } finally {
       endActivity('nexus-batch-update');
       state.nexusBusy = false;
@@ -1865,10 +2166,22 @@
     else if (view === 'nexus') loadNexusView();
     else if (view === 'settings') renderSettings();
     else if (view === 'treasure') { setTreasurePage(state.treasurePage || 'docs'); renderTreasureDocs(); }
+    else if (view === 'tasks') renderTasks();
   }
 
   function bindEvents() {
     document.querySelectorAll('.nav-btn').forEach((b) => b.addEventListener('click', () => switchView(b.dataset.view)));
+    $('taskFab').onclick = () => switchView('tasks');
+    $('btnClearFinishedTasks').onclick = () => clearFinishedTasks();
+    $('taskGrid').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-task-action]'); if (!btn) return;
+      const id = Number(btn.dataset.taskId);
+      if (btn.dataset.taskAction === 'cancel') cancelTask(id).catch(showErr);
+      else if (btn.dataset.taskAction === 'dismiss') {
+        taskState.tasks = taskState.tasks.filter((t) => t.id !== id);
+        renderTasks();
+      }
+    });
     document.querySelectorAll('.settings-tab').forEach((b) => b.addEventListener('click', () => setSettingsTab(b.dataset.settingsTab)));
     document.querySelectorAll('.theme-swatch').forEach((b) => b.addEventListener('click', () => applyUiTheme(b.dataset.theme, true)));
     const iconThemeBtn = $('btnIconColorTheme');

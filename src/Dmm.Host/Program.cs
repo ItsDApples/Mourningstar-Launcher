@@ -60,6 +60,103 @@ internal static class Program
         }
     }
 
+    private static readonly object NexusDownloadJobGate = new();
+    private static long _nexusDownloadJobCounter;
+    private static NexusDownloadJob _nexusDownloadJob = new();
+
+    private sealed class NexusDownloadJob
+    {
+        public long JobId { get; set; }
+        public bool Running { get; set; }
+        public bool Cancelled { get; set; }
+        public long Downloaded { get; set; }
+        public long Total { get; set; }
+        public string Stage { get; set; } = "正在准备下载…";
+        public object? Result { get; set; }
+        public string? Error { get; set; }
+        public CancellationTokenSource? CancelSource { get; set; }
+    }
+
+    private static object StartNexusDownloadJob(Workspace ws, string token, string? nxmUrl)
+    {
+        NexusDownloadJob job;
+        lock (NexusDownloadJobGate)
+        {
+            if (_nexusDownloadJob.Running)
+                return new { ok = true, started = false, running = true, jobId = _nexusDownloadJob.JobId };
+            job = new NexusDownloadJob { JobId = ++_nexusDownloadJobCounter, Running = true, Stage = "正在请求 Nexus 下载授权…" };
+            job.CancelSource = new CancellationTokenSource();
+            _nexusDownloadJob = job;
+        }
+        var tokenSource = job.CancelSource!;
+        var downloadToken = tokenSource.Token;
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                var result = ws.NexusBeginOfficialDownload(token, nxmUrl, downloadToken, (done, total) =>
+                {
+                    lock (NexusDownloadJobGate)
+                    {
+                        if (job.Cancelled || !job.Running) return;
+                        job.Downloaded = done;
+                        job.Total = total;
+                        if (total > 0 && done >= total) job.Stage = "正在校验并安装 Mod…";
+                        else if (done > 0) job.Stage = "正在下载 Mod 安装包…";
+                    }
+                });
+                lock (NexusDownloadJobGate)
+                {
+                    job.Running = false;
+                    job.Result = result;
+                    if (downloadToken.IsCancellationRequested) job.Cancelled = true;
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                lock (NexusDownloadJobGate) { job.Running = false; job.Cancelled = true; job.Error = "已取消下载"; }
+            }
+            catch (Exception ex)
+            {
+                lock (NexusDownloadJobGate) { job.Running = false; job.Error = ex.Message; }
+            }
+        });
+        return new { ok = true, started = true, running = true, jobId = job.JobId };
+    }
+
+    private static object NexusDownloadStatus(int jobId = 0)
+    {
+        lock (NexusDownloadJobGate)
+        {
+            var job = _nexusDownloadJob;
+            if (jobId > 0 && job.JobId != jobId) return new { ok = false, error = "下载任务编号不匹配" };
+            var percent = job.Total > 0 ? (int)Math.Clamp(job.Downloaded * 100 / job.Total, 0, 100) : 0;
+            return new
+            {
+                ok = true, jobId = job.JobId, running = job.Running, cancelled = job.Cancelled,
+                downloaded = job.Downloaded, total = job.Total, percent, stage = job.Stage,
+                result = job.Result, error = job.Error ?? "",
+            };
+        }
+    }
+
+    private static object CancelNexusDownloadJob(int jobId)
+    {
+        CancellationTokenSource? cts;
+        lock (NexusDownloadJobGate)
+        {
+            var job = _nexusDownloadJob;
+            if (jobId > 0 && job.JobId != jobId) return new { ok = false, error = "下载任务编号不匹配" };
+            if (!job.Running) return new { ok = false, error = "下载任务已经结束" };
+            cts = job.CancelSource;
+            if (cts == null) return new { ok = false, error = "下载任务不支持取消" };
+            job.Cancelled = true;
+            job.Running = false;
+        }
+        try { cts.Cancel(); } catch (Exception ex) { return new { ok = false, error = "取消下载失败：" + ex.Message }; }
+        return new { ok = true, cancelled = true, message = "已取消 Mod 下载" };
+    }
+
     private static readonly object LauncherUpdateJobGate = new();
     private static long _launcherUpdateJobCounter;
     private static NexusCheckJob _launcherUpdateJob = new();
@@ -252,6 +349,9 @@ internal static class Program
         "nexus_validate_key" => ws.ValidateNexusApiKey(),
         "nexus_prepare_download" => ws.NexusPrepareOfficialDownload(Int(p, "modId", 0), IntOpt(p, "fileId"), Str(p, "targetName")),
         "nexus_download_official" => ws.NexusBeginOfficialDownload(Str(p, "token"), Str(p, "nxmUrl")),
+        "nexus_download_official_start" => StartNexusDownloadJob(ws, Str(p, "token"), Str(p, "nxmUrl")),
+        "nexus_download_official_status" => NexusDownloadStatus(Int(p, "jobId", 0)),
+        "nexus_download_official_cancel" => CancelNexusDownloadJob(Int(p, "jobId", 0)),
         "nexus_search" => ws.NexusSearch(Str(p, "term"), Str(p, "sort", "downloads"), Str(p, "direction", "DESC"), Int(p, "offset", 0), Int(p, "count", 24), BoolOpt(p, "excludeAdult")),
         "nexus_get_mod" => ws.NexusGetMod(Int(p, "modId", 0)),
         "nexus_install_mod" => ws.NexusInstallMod(Int(p, "modId", 0), IntOpt(p, "fileId"), Str(p, "targetName")),
@@ -265,6 +365,7 @@ internal static class Program
         "launcher_update_check_status" => LauncherUpdateCheckStatus(),
         "launcher_update_download_start" => ws.StartLauncherUpdateDownload(Bool(p, "accelerated", false)),
         "launcher_update_download_status" => ws.GetLauncherUpdateDownloadStatus(),
+        "launcher_update_download_cancel" => ws.CancelLauncherUpdateDownload(IntOpt(p, "jobId")),
         "launcher_update_install" => ws.InstallLauncherUpdate(),
         "nexus_check_updates" => ws.NexusCheckUpdates(),
         "nexus_auto_update" => ws.NexusAutoUpdate(),

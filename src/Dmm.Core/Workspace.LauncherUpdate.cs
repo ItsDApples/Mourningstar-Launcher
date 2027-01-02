@@ -40,6 +40,8 @@ public sealed partial class Workspace
         public string FileName { get; set; } = "";
         public string Sha256 { get; set; } = "";
         public string LastUrl { get; set; } = "";
+        public bool Cancelled { get; set; }
+        public CancellationTokenSource? CancelSource { get; set; }
     }
 
     private readonly object _launcherUpdateGate = new();
@@ -208,19 +210,22 @@ public sealed partial class Workspace
                 Running = true, JobId = ++_launcherUpdateJobCounter, Total = info.DownloadSize,
                 Version = info.Version, FileName = info.DownloadName, Sha256 = info.Sha256,
             };
+            job.CancelSource = new CancellationTokenSource();
             _launcherUpdateDownload = job;
         }
         var primary = accelerated && !string.IsNullOrWhiteSpace(info.AcceleratedUrl) ? info.AcceleratedUrl : info.DirectUrl;
         var fallback = accelerated ? info.DirectUrl : info.AcceleratedUrl;
-        _ = Task.Run(() => DownloadLauncherUpdate(info, primary, fallback));
+        var token = job.CancelSource.Token;
+        _ = Task.Run(() => DownloadLauncherUpdate(info, job, primary, fallback, token));
         return new { ok = true, started = true, running = true, jobId = job.JobId, version = info.Version, fileName = info.DownloadName };
     }
 
-    private void DownloadLauncherUpdate(LauncherReleaseInfo info, string primaryUrl, string fallbackUrl)
+    private void DownloadLauncherUpdate(LauncherReleaseInfo info, LauncherUpdateDownloadJob job, string primaryUrl, string fallbackUrl, CancellationToken token)
     {
-        var job = _launcherUpdateDownload;
+        var tmp = Path.Combine(Paths.DataDir, "updates", info.DownloadName + "." + job.JobId + ".part");
         try
         {
+            token.ThrowIfCancellationRequested();
             var dir = Path.Combine(Paths.DataDir, "updates");
             Directory.CreateDirectory(dir);
             var finalPath = Path.Combine(dir, info.DownloadName);
@@ -229,28 +234,29 @@ public sealed partial class Workspace
                 lock (_launcherUpdateGate) { job.Running = false; job.ReadyPath = finalPath; job.Downloaded = info.DownloadSize; }
                 return;
             }
-            var tmp = finalPath + ".part";
             Exception? lastError = null;
             var urls = new[] { primaryUrl, fallbackUrl }.Where(u => !string.IsNullOrWhiteSpace(u)).Distinct(StringComparer.OrdinalIgnoreCase);
             foreach (var url in urls)
             {
+                token.ThrowIfCancellationRequested();
                 try
                 {
                     if (!IsAllowedLauncherUpdateUrl(url, out _)) throw new IOException("下载地址不在允许的域名下");
                     try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
                     using (var client = CreateLauncherUpdateClient(TimeSpan.FromMinutes(30)))
-                    using (var resp = client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult())
+                    using (var resp = client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, token).GetAwaiter().GetResult())
                     {
                         if (!resp.IsSuccessStatusCode) throw new IOException($"HTTP {(int)resp.StatusCode}");
                         var total = resp.Content.Headers.ContentLength ?? info.DownloadSize;
                         lock (_launcherUpdateGate) { job.Total = total > 0 ? total : info.DownloadSize; job.Downloaded = 0; job.LastUrl = url; job.Error = null; }
-                        using var src = resp.Content.ReadAsStream();
+                        using var src = resp.Content.ReadAsStream(token);
                         using var dst = File.Create(tmp);
                         var buffer = new byte[81920];
                         long done = 0;
                         int read;
-                        while ((read = src.Read(buffer, 0, buffer.Length)) > 0)
+                        while ((read = src.ReadAsync(buffer.AsMemory(0, buffer.Length), token).AsTask().GetAwaiter().GetResult()) > 0)
                         {
+                            token.ThrowIfCancellationRequested();
                             dst.Write(buffer, 0, read);
                             done += read;
                             lock (_launcherUpdateGate) job.Downloaded = done;
@@ -258,6 +264,7 @@ public sealed partial class Workspace
                         dst.Flush();
                         if (done != info.DownloadSize) throw new IOException($"文件大小不符（下载 {done}，期望 {info.DownloadSize}）");
                     }
+                    token.ThrowIfCancellationRequested();
                     var actualSha = ComputeFileSha256(tmp);
                     if (!actualSha.Equals(info.Sha256, StringComparison.OrdinalIgnoreCase))
                     {
@@ -275,13 +282,42 @@ public sealed partial class Workspace
                 }
                 catch (Exception ex)
                 {
+                    if (token.IsCancellationRequested) throw new OperationCanceledException(token);
                     lastError = ex;
                     try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
                 }
             }
+            token.ThrowIfCancellationRequested();
             lock (_launcherUpdateGate) { job.Running = false; job.Error = lastError?.Message ?? "下载失败"; }
         }
+        catch (OperationCanceledException)
+        {
+            try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+            lock (_launcherUpdateGate) { job.Running = false; job.Cancelled = true; job.Error = null; }
+        }
         catch (Exception ex) { lock (_launcherUpdateGate) { job.Running = false; job.Error = ex.Message; } }
+    }
+
+    public object CancelLauncherUpdateDownload(long? jobId = null)
+    {
+        CancellationTokenSource? cts = null;
+        lock (_launcherUpdateGate)
+        {
+            var job = _launcherUpdateDownload;
+            if (!job.Running) return new { ok = false, error = "没有正在进行的启动器更新下载" };
+            if (jobId.HasValue && jobId.Value > 0 && job.JobId != jobId.Value) return new { ok = false, error = "下载任务编号不匹配" };
+            cts = job.CancelSource;
+            if (cts == null) return new { ok = false, error = "下载任务不支持取消" };
+        }
+        try { cts.Cancel(); }
+        catch (Exception ex) { return new { ok = false, error = "取消下载失败：" + ex.Message }; }
+        lock (_launcherUpdateGate)
+        {
+            var job = _launcherUpdateDownload;
+            if (job.Running && (!jobId.HasValue || job.JobId == jobId.Value))
+            { job.Running = false; job.Cancelled = true; job.Error = null; }
+        }
+        return new { ok = true, cancelled = true, message = "已取消启动器更新下载" };
     }
 
     private static string ComputeFileSha256(string path)
@@ -301,7 +337,7 @@ public sealed partial class Workspace
                 ok = true, jobId = job.JobId, running = job.Running, downloaded = job.Downloaded, total = job.Total, percent,
                 ready = !job.Running && !string.IsNullOrWhiteSpace(job.ReadyPath) && File.Exists(job.ReadyPath),
                 readyPath = job.ReadyPath ?? "", version = job.Version, fileName = job.FileName, sha256 = job.Sha256,
-                error = job.Error ?? "", lastUrl = job.LastUrl,
+                error = job.Error ?? "", lastUrl = job.LastUrl, cancelled = job.Cancelled,
             };
         }
     }

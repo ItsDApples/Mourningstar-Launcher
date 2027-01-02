@@ -781,7 +781,7 @@ query ModDetail($modId: ID!, $gameId: ID!) {
     /// Premium 直接返回直链；免费账号返回 403 → 前端让用户在浏览器 Mod 页面点击 Mod Manager Download，
     /// 收到 nxm://...?key=&amp;expires= 后带 key/expires 再请求同一个 REST 接口。
     /// </summary>
-    public object NexusBeginOfficialDownload(string token, string? nxmUrl)
+    public object NexusBeginOfficialDownload(string token, string? nxmUrl, CancellationToken cancellationToken = default, Action<long, long>? progress = null)
     {
         NexusDownloadPlan? plan;
         lock (_pendingNexusDownloadsLock)
@@ -810,8 +810,8 @@ query ModDetail($modId: ID!, $gameId: ID!) {
             req.Headers.TryAddWithoutValidation("Application-Name", "Mourningstar");
             req.Headers.TryAddWithoutValidation("Application-Version", Constants.Version);
             req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-            using var resp = client.SendAsync(req).GetAwaiter().GetResult();
-            var body = resp.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+            using var resp = client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cancellationToken).GetAwaiter().GetResult();
+            var body = resp.Content.ReadAsStringAsync(cancellationToken).GetAwaiter().GetResult();
             var status = (int)resp.StatusCode;
             if (resp.StatusCode == HttpStatusCode.Unauthorized)
                 return new { ok = false, invalidKey = true, status, error = "Nexus API Key 无效或已过期" };
@@ -842,8 +842,9 @@ query ModDetail($modId: ID!, $gameId: ID!) {
                 }
             if (uri == null) return new { ok = false, error = "Nexus 官方接口没有返回可用的下载地址" };
             lock (_pendingNexusDownloadsLock) { _pendingNexusDownloads.Remove(token!); }
-            return CompleteNexusDownload(plan, uri);
+            return CompleteNexusDownload(plan, uri, "official-rest", cancellationToken, progress);
         }
+        catch (OperationCanceledException) { return new { ok = false, cancelled = true, error = "已取消下载" }; }
         catch (Exception ex) { return new { ok = false, error = "Nexus 官方下载请求失败：" + ex.Message }; }
     }
 
@@ -896,8 +897,9 @@ query ModDetail($modId: ID!, $gameId: ID!) {
         return CompleteNexusDownload(plan, downloadUrl, "webview-session");
     }
 
-    private object CompleteNexusDownload(NexusDownloadPlan plan, string uri, string downloadSource = "official-rest")
+    private object CompleteNexusDownload(NexusDownloadPlan plan, string uri, string downloadSource = "official-rest", CancellationToken cancellationToken = default, Action<long, long>? progress = null)
     {
+        var tmpPath = "";
         try
         {
             Directory.CreateDirectory(NexusDownloadsDir);
@@ -906,7 +908,7 @@ query ModDetail($modId: ID!, $gameId: ID!) {
             if (ext is not (".zip" or ".7z" or ".rar" or ".tar" or ".gz" or ".tgz")) ext = ".zip";
             var diskName = $"{SafeFileName(plan.ModName)}-{plan.FileId}{ext}";
             var diskPath = Path.Combine(NexusDownloadsDir, diskName);
-            var tmpPath = diskPath + ".part";
+            tmpPath = diskPath + ".part";
             using (var client = CreateNexusClient(TimeSpan.FromMinutes(15)))
             using (var dlReq = new HttpRequestMessage(HttpMethod.Get, uri))
             {
@@ -917,15 +919,30 @@ query ModDetail($modId: ID!, $gameId: ID!) {
                     var (sessionCookie, _) = GetNexusCookieInfo();
                     if (sessionCookie != null) dlReq.Headers.TryAddWithoutValidation("Cookie", sessionCookie);
                 }
-                using var dlResp = client.SendAsync(dlReq, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult();
+                using var dlResp = client.SendAsync(dlReq, HttpCompletionOption.ResponseHeadersRead, cancellationToken).GetAwaiter().GetResult();
                 if (!dlResp.IsSuccessStatusCode)
                     return new { ok = false, error = $"下载 CDN 返回 HTTP {(int)dlResp.StatusCode}，请稍后重试或到网页手动下载", pageUrl = plan.PageUrl + "?tab=files" };
-                using var src = dlResp.Content.ReadAsStream();
+                var total = dlResp.Content.Headers.ContentLength ?? 0;
+                progress?.Invoke(0, total);
+                using var src = dlResp.Content.ReadAsStream(cancellationToken);
                 using var dst = File.Create(tmpPath);
-                src.CopyTo(dst);
+                var buffer = new byte[81920];
+                long done = 0;
+                int read;
+                while ((read = src.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken).AsTask().GetAwaiter().GetResult()) > 0)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    dst.Write(buffer, 0, read);
+                    done += read;
+                    progress?.Invoke(done, total);
+                }
+                dst.Flush();
             }
+            cancellationToken.ThrowIfCancellationRequested();
             File.Move(tmpPath, diskPath, true);
+            progress?.Invoke(new FileInfo(diskPath).Length, new FileInfo(diskPath).Length);
             var bytes = File.ReadAllBytes(diskPath);
+            cancellationToken.ThrowIfCancellationRequested();
             var tracking = LoadNexusTracking();
             var existing = tracking.FirstOrDefault(t => t.ModId == plan.ModId)
                 ?? (plan.TargetName != null ? tracking.FirstOrDefault(t => t.InstalledName.Equals(plan.TargetName, StringComparison.OrdinalIgnoreCase)) : null);
@@ -960,6 +977,11 @@ query ModDetail($modId: ID!, $gameId: ID!) {
                 sizeBytes = bytes.LongLength, downloadSource,
                 message = $"{(wasUpdate ? "已更新" : "已安装")} {plan.ModName} {existing.Version}（{(downloadSource == "official-rest" ? "Nexus 官方直链" : "通过 Nexus · 应用内网页直链")}）",
             };
+        }
+        catch (OperationCanceledException)
+        {
+            if (tmpPath.Length > 0) { try { if (File.Exists(tmpPath)) File.Delete(tmpPath); } catch { } }
+            return new { ok = false, cancelled = true, error = "已取消下载" };
         }
         catch (Exception ex) { return new { ok = false, error = "Nexus 下载/安装失败：" + ex.Message }; }
     }

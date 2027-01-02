@@ -117,6 +117,10 @@
     if (method === 'frame_generation_restore') return { ok: true, restored: true, message: '已还原原始 dbghelp.dll（测试）' };
     if (method === 'performance_optimization_apply') return { ok: true, changed: true, backupAvailable: true, message: '性能优化已应用（测试）' };
     if (method === 'performance_optimization_restore') return { ok: true, restored: true, message: '已还原原始配置（测试）' };
+    if (method === 'launcher_update_download_cancel') return { ok: true, cancelled: true, message: '已取消启动器更新下载' };
+    if (method === 'nexus_download_official_start') return { ok: true, started: true, running: true, jobId: 1 };
+    if (method === 'nexus_download_official_status') return { ok: true, jobId: 1, running: false, cancelled: false, percent: 100, downloaded: 1024, total: 1024, stage: '正在校验并安装 Mod…', result: { ok: true, message: '安装完成（测试）' }, error: '' };
+    if (method === 'nexus_download_official_cancel') return { ok: true, cancelled: true, message: '已取消 Mod 下载' };
     const launcherCheckResult = {
       ok: true, currentVersion: status.version, latestVersion: status.version, available: false,
       name: `Mourningstar Launcher v${status.version}`, tag: `v${status.version}`,
