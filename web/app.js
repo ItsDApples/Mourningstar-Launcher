@@ -2057,6 +2057,8 @@
     $('btnOpenExports').onclick = () => rpc('open_folder', { which: 'exports' }).catch(showErr);
     $('btnOpenRepo').onclick = () => rpc('open_url', { url: 'https://github.com/ItsDApples/Mourningstar-Launcher' }).catch(showErr);
     $('btnOpenUpstream').onclick = () => rpc('open_url', { url: 'https://github.com/CiJhuiDi/DarktideModManager' }).catch(showErr);
+    $('btnOpenBilibili').onclick = () => rpc('open_url', { url: 'https://www.bilibili.com/video/BV1Lq2vzZEuK?t=20.4' }).catch(showErr);
+    $('btnOpenQqGroup').onclick = () => rpc('open_url', { url: 'https://qm.qq.com/q/P10KXkKI6K' }).catch(showErr);
     $('btnCheckLauncherUpdate').onclick = () => checkLauncherUpdate(true);
     $('btnLauncherUpdateDownload').onclick = () => startLauncherUpdateDownload();
     $('btnInstallLauncherUpdate').onclick = installLauncherUpdate;
