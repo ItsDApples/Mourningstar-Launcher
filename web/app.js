@@ -1975,7 +1975,8 @@
     if (state.modUpdatesChecking) { if (manual) toast('正在检查更新，请稍候…'); return; }
     if (!state.status || !state.status.gameDirValid) { if (manual) toast('请先设置正确的游戏目录', 'err'); return; }
     state.modUpdatesChecking = true;
-    const checkTask = beginActivity('nexus-check', manual ? '正在检查 Mod 更新…' : '正在自动检查 Mod 更新…', { title: '检查 Mod 更新', percent: 3 });
+    // 更新检查是静默后台行为，不进入任务中心；这里仅保留一个不会触发取消的占位对象。
+    const checkTask = { cancelRequested: false, status: 'running' };
     const btn = $('btnCheckModUpdates');
     if (btn) { btn.disabled = true; btn.textContent = '检查中…'; }
     if (!manual && state.view === 'mods') {
@@ -2023,18 +2024,15 @@
         toast(`自动检查：发现 ${r.updateCount} 个 Mod 有可用更新，点击模组页的小框查看`, 'ok');
       }
       if (state.nexusState && state.nexusState.autoInstallUpdates && r.updateCount > 0) {
-        endActivity('nexus-check');
         if (state.nexusState.hasApiKey) await applyModUpdates((r.updates || []).map((u) => u.modName), true);
         else toast('自动更新需要先在 Nexus 页面配置并验证 API Key', 'err');
       }
     } catch (e) {
       if (!checkTask.cancelRequested) {
-        endActivity('nexus-check', 'error', (e && e.message) ? e.message : String(e));
         if (manual || !opts.silent) showErr(e);
         if (state.view === 'mods') renderModUpdateBanner();
       }
     } finally {
-      endActivity('nexus-check');
       state.modUpdatesChecking = false;
       if (btn) { btn.disabled = false; btn.textContent = '检查更新'; }
     }
