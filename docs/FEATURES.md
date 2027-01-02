@@ -116,6 +116,13 @@ The import dialog separates **Load Order** and **Mods Folder** into two independ
   - About: project, maintainer, upstream repository and upstream author, data directory, version, tech stack, data/backup/export folder buttons, repository/upstream buttons and license summary
 - Long-running actions (import/export, diagnostics export, Nexus downloads and NXM waiting, update checks and batch updates, backup create/restore, DMF install/toggle, shader cache, storage cleanup, save order / apply profile) show a global animated top progress bar with the current activity label; completion results still appear as bottom-right notifications.
 
+## Task Center
+
+- The floating button at the bottom-right corner opens a dedicated task page; its badge shows the number of running tasks and its progress ring reflects the average progress.
+- Every operation that previously used the top global progress bar now appears as a glass tile: launcher update downloads, Nexus Mod downloads and batch updates, pack import/export, backup / restore, cache cleanup, DMF operations, performance tools, diagnostics and other long-running actions.
+- Running tiles show a percentage, progress bar, current step and elapsed time; finished tiles show success, failure or cancelled state.
+- Launcher update downloads and Nexus downloads report real byte progress and can be cancelled from the tile (HTTP stream is aborted and temporary files are cleaned). Other tasks can also be cancelled from the tile: their progress stops immediately, while an in-flight backend file step may finish in the background without rolling back already-written files. Finished tasks can be removed individually or cleared together.
+
 ## Treasure Box
 
 - New sidebar entry below Settings, with an internal vertical navigation:
