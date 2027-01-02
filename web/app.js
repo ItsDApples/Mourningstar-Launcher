@@ -352,7 +352,7 @@
       const mode = { listMode: 'merge', folderMode: 'merge' };
       const listOpts = [
         { value: 'replace', label: '替换', desc: '用包内 mod_load_order.txt 替换当前清单；包内没有清单时启用包内全部模组' },
-    { value: 'merge', label: '合并', desc: '两边都有的 Mod 保留本地启停/备注，相对顺序按包内清单同步；本地独有 Mod 保持位置；只追加本地没有的包内条目' },
+    { value: 'merge', label: '合并', desc: '两边都有的 Mod 保留本地启停/顺序/备注（本地停用不会被包内启用覆盖），只追加本地没有的包内条目；顺序问题由依赖检查提示后手动调整' },
         { value: 'keep', label: '保留原有', desc: '完全不写加载清单，原有启停、顺序、备注都保持不变' },
       ];
       const folderOpts = [
@@ -514,16 +514,23 @@
   function showDepsModal() {
     const d = state.deps;
     if (!d || !d.total) { modal({ title: '依赖与顺序检查', text: '全部启用的模组都通过了依赖与加载顺序检查。', okText: '知道了', cancelText: '关闭' }); return; }
-    const lines = [`检查了 ${d.checkedMods || 0} 个已启用模组：${d.errors || 0} 个错误 · ${d.warnings || 0} 个警告`, ''];
+    const lines = [`检查了 ${d.checkedMods || 0} 个已启用模组：${d.errors || 0} 个错误 · ${d.warnings || 0} 个警告`, '请手动拖动调整模组顺序或启用状态，然后点击「保存修改」；启动器不会自动改动顺序。', ''];
     for (const i of d.issues || []) lines.push(`${i.severity === 'error' ? '✖' : '▲'} ${i.message}`);
     modal({ title: '依赖与加载顺序检查', text: lines.join('\n'), okText: '知道了', cancelText: '关闭' });
+  }
+  function showDependencyReminderModal(prefix) {
+    const d = state.deps;
+    if (!d || !d.total) return;
+    const lines = [`${prefix}：发现 ${d.errors || 0} 个错误 · ${d.warnings || 0} 个警告。`, '请手动拖动调整模组顺序或启用状态，然后点击「保存修改」；启动器不会自动改动顺序。', ''];
+    for (const i of d.issues || []) lines.push(`${i.severity === 'error' ? '✖' : '▲'} ${i.message}`);
+    modal({ title: '请手动调整加载顺序', text: lines.join('\n'), okText: '知道了', cancelText: '关闭' });
   }
   function renderDepsBar() {
     const el = $('depsBar'); if (!el) return;
     const d = state.deps;
     if (!d || !d.total || !state.status || !state.status.gameDirValid) { el.className = 'deps-bar hidden'; el.innerHTML = ''; return; }
     el.className = 'deps-bar ' + (d.errors > 0 ? 'err' : '');
-    el.innerHTML = `<span class="b-text">${d.errors > 0 ? `✖ 依赖检查发现 ${d.errors} 个错误` : '▲ 依赖检查提示'} · ${d.warnings || 0} 个警告${isDirty() ? '（基于已保存状态，保存后重新检查）' : ''}</span><button class="btn" id="btnShowDeps">查看详情</button>`;
+    el.innerHTML = `<span class="b-text">${d.errors > 0 ? `✖ 依赖检查发现 ${d.errors} 个错误` : '▲ 依赖检查提示'} · ${d.warnings || 0} 个警告（请手动调整顺序后保存）${isDirty() ? '（基于已保存状态，保存后重新检查）' : ''}</span><button class="btn" id="btnShowDeps">查看详情</button>`;
     $('btnShowDeps').onclick = showDepsModal;
   }
 
@@ -1317,7 +1324,10 @@
       } catch (e) { showErr(e); }
     }
     $('importFile').value = '';
-    if (okCount) { nextQuote(); await refreshAll(false); }
+    if (okCount) {
+      nextQuote(); await refreshAll(false);
+      if (state.deps && state.deps.total > 0) showDependencyReminderModal('导入完成，但依赖与顺序检查发现问题');
+    }
   }
   async function exportPack(mode) {
     $('exportMenu').classList.add('hidden');
@@ -2108,8 +2118,10 @@
     await refreshAll(false);
     if (state.status && state.status.gameDirValid) {
       const d = state.deps;
-      if (d && d.total > 0) toast(`启动自动依赖检查：${d.errors || 0} 个错误 · ${d.warnings || 0} 个警告`, d.errors > 0 ? 'err' : 'ok');
-      else toast('启动自动依赖检查通过：依赖与加载顺序正常', 'ok');
+      if (d && d.total > 0) {
+        toast(`启动自动依赖检查：${d.errors || 0} 个错误 · ${d.warnings || 0} 个警告`, d.errors > 0 ? 'err' : 'ok');
+        showDependencyReminderModal('启动自动依赖检查');
+      } else toast('启动自动依赖检查通过：依赖与加载顺序正常', 'ok');
     }
     setInterval(refreshStatusOnly, 5000);
     nexusAutoTick(true);

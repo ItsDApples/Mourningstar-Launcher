@@ -228,7 +228,7 @@ public sealed class WorkspaceTests : IDisposable
     }
 
     [Fact]
-    public void Import_MergeList_AppliesPackOrderToOverlappingModsAndKeepsLocalExtras()
+    public void Import_MergeList_KeepsLocalOrderAndOnlyAppendsNewPackMods()
     {
         foreach (var n in new[] { "true_level", "teammate_tracker" })
         {
@@ -236,16 +236,16 @@ public sealed class WorkspaceTests : IDisposable
             Directory.CreateDirectory(dir);
             File.WriteAllText(Path.Combine(dir, n + ".mod"), "return { version = \"1.0\", packages = {} }");
         }
-        // 本地顺序原本是反的；包内顺序正确，合并清单后应采用包内相对顺序，同时保留未在包内的本地 Alpha。
+        // 合并清单只追加本地没有的新 Mod，不自动重排或“修复”本地已有模组的顺序；顺序问题交给依赖检查提示用户手动处理。
         File.WriteAllText(Path.Combine(_game, "mods", "mod_load_order.txt"), "teammate_tracker\ntrue_level\nAlpha\n");
-        var zip = MakePackZip(new[] { "true_level", "teammate_tracker" }, "true_level\nteammate_tracker\n");
+        var zip = MakePackZip(new[] { "true_level", "teammate_tracker", "Delta" }, "true_level\nteammate_tracker\nDelta\n");
         var res = JsonDefaults.ToJson(_ws.ImportArchive("pack.zip", zip, "auto", listMode: "merge", folderMode: "keep"));
         Assert.Contains("\"ok\": true", res);
         var names = _ws.ReadLoadOrder().Where(e => e.IsModLike).Select(e => e.Name).ToList();
-        Assert.True(names.IndexOf("true_level") < names.IndexOf("teammate_tracker"));
-        Assert.Contains("Alpha", names);
+        Assert.Equal(new[] { "teammate_tracker", "true_level", "Alpha", "Delta" }, names.ToArray());
         Assert.True(_ws.ReadLoadOrder().Single(e => e.Name == "true_level").IsEnabled);
         Assert.True(_ws.ReadLoadOrder().Single(e => e.Name == "Alpha").IsEnabled);
+        Assert.True(_ws.ReadLoadOrder().Single(e => e.Name == "Delta").IsEnabled);
     }
 
     private void WriteTestMod(string name, string infoJson)

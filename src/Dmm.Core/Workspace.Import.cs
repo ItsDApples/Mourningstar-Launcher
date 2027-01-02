@@ -363,8 +363,8 @@ public sealed partial class Workspace
                     if (idx >= 0)
                     {
                         var existing = entries[idx];
-                        // 合并规则：重叠的 Mod 启用/停用与备注优先保留本地状态，仅当本地没有备注时补上包内备注；
-                        // 相对加载顺序在下方按包内清单统一同步。
+                        // 合并规则：重叠的 Mod 完全采用启动器当前状态（启用/停用、顺序、备注优先保留）；
+                        // 仅当本地没有备注时补上包内备注；包里的启停状态不会覆盖本地已有条目。
                         if (string.IsNullOrWhiteSpace(existing.Annotation) && !string.IsNullOrWhiteSpace(ie.Annotation))
                             WithAnnotation(existing, ie.Annotation);
                         entries[idx] = existing;
@@ -377,7 +377,6 @@ public sealed partial class Workspace
                     }
                     else entries.Add(ie.Clone());
                 }
-                if (packHasOrder) entries = ReorderByPackWithLocalExtras(entries, imported);
                 WriteLoadOrder(entries);
                 listChanged = true;
             }
@@ -410,26 +409,6 @@ public sealed partial class Workspace
     private static string ModeLabel(string mode) => mode switch { "replace" => "替换", "merge" => "合并", "mods_only" => "仅更新/新增", _ => mode };
     private static string ListModeLabel(string mode) => mode switch { "replace" => "替换", "merge" => "合并", "keep" => "保留原有", "keep_append_disabled" => "保留原有并追加新模组停用行", _ => mode };
     private static string FolderModeLabel(string mode) => mode switch { "replace" => "替换", "merge" => "合并", "keep" => "保留原有", _ => mode };
-
-    /// <summary>
-    /// 合并清单时按包内顺序重排包内涉及的 Mod；未出现在包内的本地 Mod 保持原位置与相对顺序，避免系统项（dmf/base）被挤走。
-    /// </summary>
-    private static List<LoadOrderEntry> ReorderByPackWithLocalExtras(List<LoadOrderEntry> entries, List<LoadOrderEntry> imported)
-    {
-        var packNames = imported.Where(e => e.IsModLike && !string.IsNullOrEmpty(e.Name)).Select(e => e.Name).Distinct(StringComparer.Ordinal).ToList();
-        if (packNames.Count == 0) return entries;
-        var packSet = packNames.ToHashSet(StringComparer.Ordinal);
-        var byName = entries.Where(e => e.IsModLike && !string.IsNullOrEmpty(e.Name))
-            .GroupBy(e => e.Name, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
-        var slots = new List<int>();
-        for (var i = 0; i < entries.Count; i++)
-            if (entries[i].IsModLike && !string.IsNullOrEmpty(entries[i].Name) && packSet.Contains(entries[i].Name)) slots.Add(i);
-        var orderedPack = packNames.Where(byName.ContainsKey).Select(n => byName[n]).ToList();
-        var result = new List<LoadOrderEntry>(entries);
-        for (var i = 0; i < Math.Min(slots.Count, orderedPack.Count); i++) result[slots[i]] = orderedPack[i];
-        for (var i = slots.Count; i < orderedPack.Count; i++) result.Add(orderedPack[i]);
-        return NormalizeEntries(result);
-    }
 
     public object ExportPack(string mode = "enabled")
     {
