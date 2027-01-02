@@ -1,6 +1,6 @@
 # Mourningstar Launcher website
 
-GitHub Pages 网站源码：把仓库里的中英文文档、Releases 下载与一支静态更新 API 生成到 `_site/`。构建产物不提交，由 `.github/workflows/pages.yml` 上传并部署。
+GitHub Pages 网站源码：把仓库里的中英文文档与 Releases 下载生成到 `_site/`，同时生成供启动器读取的静态更新 JSON。更新接口不在公开页面、导航、首页区块或文档目录中露出。构建产物不提交，由 `.github/workflows/pages.yml` 上传并部署。
 
 ## 站点结构
 
@@ -8,11 +8,11 @@ GitHub Pages 网站源码：把仓库里的中英文文档、Releases 下载与�
 | --- | --- |
 | `/` | 英文首页（默认语言，主下载按钮走 GitHub 官方直链） |
 | `/zh/` | 中文首页（主下载按钮走 GitHub Proxy 加速链，附官方直链备用） |
-| `/docs/`、`/zh/docs/` | 文档目录 + 7 篇中英文文档页 |
+| `/docs/`、`/zh/docs/` | 文档目录 + 6 篇中英文文档页 |
 | `/releases/`、`/zh/releases/` | 从 Releases 生成的更新日志 |
-| `/api/latest.json` | 最新正式版更新数据（友好别名） |
-| `/api/v1/latest.json` | 带版本的更新数据，启动器推荐路径 |
-| `/api/v1/releases.json` | 最近稳定版列表，同样有 `/api/releases.json` 别名 |
+| `/api/latest.json` | 仅数据接口：最新正式版更新数据（友好别名，不在页面露出） |
+| `/api/v1/latest.json` | 仅数据接口：带版本的更新数据，启动器推荐路径（不在页面露出） |
+| `/api/v1/releases.json` | 仅数据接口：最近稳定版列表，同样有 `/api/releases.json` 别名（不在页面露出） |
 | `/sitemap.xml`、`/robots.txt`、`/404.html` | SEO 与 GitHub Pages 辅助文件 |
 
 所有页面都使用相对链接，项目站点即使位于 `https://<owner>.github.io/<repo>/` 子路径下也能正常加载。
@@ -29,7 +29,7 @@ python -m pip install -r website/requirements.txt
 # 用仓库里的 Releases 快照离线构建（不请求 GitHub，不用于正式发布）
 python website/build.py --offline --output _site
 
-# 校验所有页面、内部链接、下载地址与 API 字段
+# 校验所有页面、内部链接、下载地址与 API JSON（并确认页面不露出 API）
 python website/verify.py _site
 
 # 本地预览（相对链接在本地根路径下同样可用）
@@ -54,7 +54,7 @@ python website/build.py --output _site
 | 字段 | 说明 |
 | --- | --- |
 | `owner` / `repo` / `branch` | GitHub 仓库坐标，用于源码链接、API 与站点基地址。仓库改名后要同步这里。 |
-| `siteUrl` | GitHub Pages 完整基地址（含末尾 `/`）。用于 canonical、Open Graph、sitemap、API 文档链接。当前为 `https://itsdapples.github.io/Mourningstar-Launcher/`。 |
+| `siteUrl` | GitHub Pages 完整基地址（含末尾 `/`）。用于 canonical、Open Graph、sitemap 与站内链接。当前为 `https://itsdapples.github.io/Mourningstar-Launcher/`。 |
 | `githubProxy` | GitHub Proxy 前缀，当前为 `https://gh-proxy.com/`。生成方式：前缀直接拼接 GitHub 原始 URL。换成其他 gh-proxy 兼容实例只改这一处，网站与 API 会一起更新。 |
 | `githubProxyName` | 预留的代理名称字段。 |
 | `releaseApi` | 构建时读取的 GitHub Releases API 地址（`?per_page=20`）。 |
@@ -66,7 +66,7 @@ python website/build.py --output _site
 - 文档正文直接来自仓库的 Markdown，不在网站目录重复维护：
   - `docs/*.md` 与 `docs/zh-CN/*.md`
   - `THIRD_PARTY_LICENSES.md` 与 `docs/zh-CN/THIRD_PARTY_LICENSES.md`
-  - `docs/API.md` 与 `docs/zh-CN/API.md`
+- `docs/API.md` 与 `docs/zh-CN/API.md` 只保留在仓库供维护者参考，不生成站内页面、不出现在导航和 sitemap。
 - 生成器会去掉文档顶部的语言切换行与首个 H1，再套上网站壳与目录；文档里的相对链接按 `SOURCE_MAPPING` 改写为站内地址（例如 `../LICENSE` → `assets/LICENSE.txt`）。
 - 首页文案位于 `website/build.py` 的 `HOME_COPY`，功能/截图/更新日志文案也在其中；修改文案后重新构建即可。
 - 新增文档页：把文件加入 `DOCS` 与 `DOC_ORDER`，生成器会自动创建 `/docs/<slug>/` 与 `/zh/docs/<slug>/` 页面、导航、sitemap 与语言切换。若增加新的相对链接目标，同时补充 `build_source_mapping()`。
@@ -74,6 +74,8 @@ python website/build.py --output _site
 - 截图在 `website/assets/screenshots/`，来自本地界面预览（演示数据）；替换时保持相同文件名与 `1180×790` 比例即可。
 
 ## API 数据流
+
+API 仅作为后台数据接口存在：公开网站不显示更新源面板、导航链接、页脚链接或 API 文档页，只用页面里的实际版本号渲染下载区。
 
 ```text
 GitHub Releases API

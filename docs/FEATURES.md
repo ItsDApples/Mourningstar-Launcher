@@ -127,7 +127,6 @@ The import dialog separates **Load Order** and **Mods Folder** into two independ
 
 ## Launcher Auto-Update
 
-- Uses the project's static update API: `https://itsdapples.github.io/Mourningstar-Launcher/api/v1/latest.json` (`schemaVersion: 1`).
 - Checks automatically at launcher startup and every 6 hours, plus a manual **Check for Updates** button under Settings → About.
 - Shows the new version, release notes and published time; download route is selected automatically from the egress IP: mainland China / China regions use the accelerated mirror, other regions use the direct GitHub release URL; either route falls back to the other on failure.
 - Download progress is shown in the global top progress bar; the installer size and SHA-256 are verified before the user is asked to launch it.

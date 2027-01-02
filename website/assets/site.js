@@ -74,7 +74,7 @@
   var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (!reduce && 'IntersectionObserver' in window) {
     var targets = document.querySelectorAll(
-      '.section-head, .feature-card, .shot, .download-card, .doc-card, .release-card, .api-panel, .signal-grid > div'
+      '.section-head, .feature-card, .shot, .download-card, .doc-card, .release-card, .signal-grid > div'
     );
     targets.forEach(function (el) { el.classList.add('reveal'); });
     var observer = new IntersectionObserver(function (entries) {

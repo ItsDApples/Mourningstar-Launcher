@@ -11,7 +11,7 @@ from urllib.parse import unquote, urlsplit
 
 WEBSITE_DIR = Path(__file__).resolve().parent
 REPO_ROOT = WEBSITE_DIR.parent
-DOC_SLUGS = ["features", "nexus", "architecture", "building", "api", "legal", "licenses"]
+DOC_SLUGS = ["features", "nexus", "architecture", "building", "legal", "licenses"]
 REQUIRED_PAGES = [
     "index.html",
     "zh/index.html",
@@ -25,6 +25,7 @@ REQUIRED_ASSETS = [
     "assets/site.css",
     "assets/site.js",
     "assets/emblem.png",
+    "assets/emblem-blue.png",
     "assets/icon.png",
     "assets/LICENSE.txt",
     "assets/screenshots/mods.webp",
@@ -173,6 +174,8 @@ def main() -> int:
                 continue
             internal_links += 1
             target = (path.parent / unquote(parts.path)).resolve()
+            if "api/" in parts.path.lower():
+                errors.append(f"{html_rel}: update API link should stay hidden from public pages: {value}")
             if target.is_dir():
                 target = target / "index.html"
             try:
@@ -198,6 +201,10 @@ def main() -> int:
     check("Download for Windows" in root, "English home missing primary download label")
     check("通过 GitHub 加速下载" in zh_home, "Chinese home missing accelerated download label")
     check("GitHub 官方直链" in zh_home, "Chinese home missing official fallback link")
+    for home_name, home_text in (("index.html", root), ("zh/index.html", zh_home)):
+        check('id="api"' not in home_text and "api-section" not in home_text, f"{home_name}: home page still exposes the update API section")
+        check("latest.json" not in home_text and "更新 API" not in home_text and "Update API" not in home_text, f"{home_name}: home page still mentions the update API")
+    check(not (site / "docs/api/index.html").exists() and not (site / "zh/docs/api/index.html").exists(), "hidden API documentation pages should not be generated")
 
     css = (site / "assets/site.css").read_text(encoding="utf-8")
     check("@media (max-width: 960px)" in css and "@media (prefers-reduced-motion: reduce)" in css, "responsive/reduced-motion CSS missing")

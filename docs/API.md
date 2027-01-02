@@ -1,5 +1,7 @@
 **English** | [简体中文](zh-CN/API.md)
 
+> Kept for launcher maintainers. The update endpoints remain available as static JSON, but this page is not linked from or rendered on the public website.
+
 # Launcher Update API
 
 The launcher update API is a set of **static JSON files** generated during every website build and served directly by GitHub Pages. There is no server process, database, access token or runtime dependency. Each build reads GitHub Releases and writes the files below.

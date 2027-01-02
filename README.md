@@ -1,6 +1,6 @@
 [English](README_EN.md) | **简体中文**
 
-**官网与文档**：[itsdapples.github.io/Mourningstar-Launcher](https://itsdapples.github.io/Mourningstar-Launcher/) · **启动器更新 API**：[docs/zh-CN/API.md](docs/zh-CN/API.md)
+**官网与文档**：[itsdapples.github.io/Mourningstar-Launcher](https://itsdapples.github.io/Mourningstar-Launcher/)
 
 # 哀星启动器 · Mourningstar
 
@@ -65,7 +65,7 @@
 - **Nexus Mods**：公开 GraphQL 搜索 / 详情；个人 API Key + 官方 REST `download_link.json`；Premium 直接下载，免费账号通过浏览器「Mod Manager Download」的 `nxm://` 回调继续；覆盖全部已安装 Mod 的更新检查与勾选更新。
 - **日志与诊断**：日志分级 / 搜索、Mod 错误排行、崩溃分析、诊断 ZIP 导出与一键定位文件。
 - **百宝箱**：侧栏入口，内部纵向导航分为「常用文档及网址」「妙妙工具」；文档仅以卡片形式跳转原作者原文，不转载正文；妙妙工具提供「用原版启动器启动」、**帧生成解锁**（备份并替换 `binaries\dbghelp.dll`，可还原）与**防爆内存/流式纹理优化**（备份并修改 `Launcher.exe.config`、`settings_common.ini`、`win32_settings.ini`，可一键还原）。
-- **启动器自动更新**：从项目官方静态更新 API（`/api/v1/latest.json`）检查最新正式版；启动时及每 6 小时自动检查，也可在「设置 → 关于」手动检查；展示更新说明；按出口 IP 自动选择下载线路（中国大陆走加速镜像，其他地区直接走 GitHub 官方直链，失败自动回退另一条），下载后校验文件大小与 SHA-256，再启动安装程序。
+- **启动器自动更新**：从项目官网检查最新正式版；启动时及每 6 小时自动检查，也可在「设置 → 关于」手动检查；展示更新说明；按出口 IP 自动选择下载线路（中国大陆走加速镜像，其他地区直接走 GitHub 官方直链，失败自动回退另一条），下载后校验文件大小与 SHA-256，再启动安装程序。
 - **界面与设置**：浅色流光玻璃、六套主题色、新方舟星翼徽记与 Logo 自定义颜色；设置页顶部标签「通用 / 外观主题 / 备份与缓存 / 关于 / 开发者（隐藏，开启开发者模式后显示）」。
 
 > 完整功能与细节请见 **[功能详细介绍](docs/zh-CN/FEATURES.md)**（[English](docs/FEATURES.md)）。
@@ -103,7 +103,6 @@ Mourningstar_v<版本>_x64-setup.exe
 | [构建与发布](docs/zh-CN/BUILDING.md) | 本地构建、依赖、CI / Release 流程与版本发布步骤（[English](docs/BUILDING.md)） |
 | [法律声明与免责声明](docs/zh-CN/LEGAL.md) | 非官方声明、使用风险、免责声明、上游与第三方归属（[English](docs/LEGAL.md)） |
 | [第三方组件许可证](docs/zh-CN/THIRD_PARTY_LICENSES.md) | DMF、dtkit-patch、dt-mod-autopatch 等组件许可（[English](THIRD_PARTY_LICENSES.md)） |
-| [启动器更新 API](docs/zh-CN/API.md) | 网站侧静态更新接口的字段、示例与检查流程（[English](docs/API.md)） |
 
 ## 构建
 

@@ -42,7 +42,7 @@ HTML_LANG = {"en": "en", "zh": "zh-CN"}
 OG_LOCALE = {"en": "en_US", "zh": "zh_CN"}
 LANG_LABEL = {"en": "English", "zh": "简体中文"}
 
-DOC_ORDER = ["features", "nexus", "architecture", "building", "api", "legal", "licenses"]
+DOC_ORDER = ["features", "nexus", "architecture", "building", "legal", "licenses"]
 HOME_DOC_ORDER = ["features", "nexus", "architecture", "building", "legal", "licenses"]
 
 DOCS = {
@@ -76,14 +76,6 @@ DOCS = {
         "desc": {
             "en": "Build and test locally, understand CI, and ship a new version with confidence.",
             "zh": "本地构建、测试、CI 流程与发布新版本的步骤。",
-        },
-    },
-    "api": {
-        "source": {"en": "docs/API.md", "zh": "docs/zh-CN/API.md"},
-        "nav": {"en": "Update API", "zh": "更新 API"},
-        "desc": {
-            "en": "Static JSON update feed for launchers: fields, downloads, caching and version checks.",
-            "zh": "供启动器检查更新的静态 JSON 接口：字段、下载、缓存与版本比较。",
         },
     },
     "legal": {
@@ -539,7 +531,6 @@ def site_header(ctx: dict, lang: str, page_path: str, active: str, switch_route:
             "download": "Download",
             "docs": "Docs",
             "changelog": "Changelog",
-            "api": "API",
             "download_btn": "Download",
             "switch": "中文",
             "switch_title": "切换到简体中文",
@@ -551,7 +542,6 @@ def site_header(ctx: dict, lang: str, page_path: str, active: str, switch_route:
             "download": "下载",
             "docs": "文档",
             "changelog": "更新日志",
-            "api": "API",
             "download_btn": "下载",
             "switch": "EN",
             "switch_title": "Switch to English",
@@ -564,7 +554,6 @@ def site_header(ctx: dict, lang: str, page_path: str, active: str, switch_route:
         (home_href + "#download", labels["download"], "download"),
         (url_for(page_path, docs_index), labels["docs"], "docs"),
         (url_for(page_path, releases), labels["changelog"], "changelog"),
-        (home_href + "#api", labels["api"], "api"),
     ]
     primary = []
     for href, label, key in nav:
@@ -576,12 +565,12 @@ def site_header(ctx: dict, lang: str, page_path: str, active: str, switch_route:
         f'<a class="mobile-lang" href="{url_for(page_path, switch_route)}" hreflang="{HTML_LANG[other]}" lang="{HTML_LANG[other]}">'
         f'{labels["switch"]} · {LANG_LABEL[other]}</a>'
     )
-    brand_img = url_for(page_path, "assets/emblem.png")
+    brand_img = url_for(page_path, "assets/emblem-blue.png")
     return f"""
 <header class="site-header" data-header>
   <div class="container header-inner">
     <a class="brand" href="{home_href}" aria-label="Mourningstar Launcher — {labels['brand_sub']}">
-      <img src="{brand_img}" width="40" height="40" alt="">
+      <span class="brand-tile" aria-hidden="true"><img class="brand-mark" src="{brand_img}" width="31" height="31" alt=""></span>
       <span class="brand-text"><span class="brand-name">MOURNINGSTAR</span><span class="brand-sub">{labels['brand_sub']}</span></span>
     </a>
     <nav class="primary-nav" aria-label="{ 'Primary' if lang == 'en' else '主导航' }">{''.join(primary)}</nav>
@@ -604,7 +593,7 @@ def site_footer(ctx: dict, lang: str, page_path: str) -> str:
             "desc": "An unofficial launcher and mod manager for Warhammer 40,000: Darktide. Built with Tauri 2, Rust and C#/.NET 8.",
             "product": "Product", "developers": "Developers", "project": "Project",
             "download": "Download", "features": "Features", "changelog": "Changelog", "docs": "Documentation",
-            "api_latest": "Update API (latest.json)", "api_docs": "API reference", "github": "GitHub repository", "issues": "Report an issue",
+            "github": "GitHub repository", "issues": "Report an issue", "docs_source": "Docs source",
             "releases": "GitHub Releases", "license": "License", "legal": "Legal & disclaimer", "third_party": "Third-party licenses", "upstream": "Upstream project",
             "bottom": f"© {datetime.now(timezone.utc).year} ItsDApples · Mourningstar is an unofficial community project.",
             "legal": "Not affiliated with or endorsed by Fatshark, Games Workshop or Nexus Mods. Warhammer 40,000: Darktide and its marks belong to their respective owners.",
@@ -613,21 +602,21 @@ def site_footer(ctx: dict, lang: str, page_path: str) -> str:
             "desc": "《Warhammer 40,000: Darktide》的非官方启动器与 Mod 管理器。基于 Tauri 2、Rust 与 C#/.NET 8 构建。",
             "product": "产品", "developers": "开发者", "project": "项目",
             "download": "下载", "features": "功能", "changelog": "更新日志", "docs": "文档",
-            "api_latest": "更新 API（latest.json）", "api_docs": "API 文档", "github": "GitHub 仓库", "issues": "报告问题",
+            "github": "GitHub 仓库", "issues": "报告问题", "docs_source": "文档源码",
             "releases": "GitHub Releases", "license": "许可证", "legal": "法律与免责声明", "third_party": "第三方许可", "upstream": "上游项目",
             "bottom": f"© {datetime.now(timezone.utc).year} ItsDApples · 哀星启动器是非官方社区项目。",
             "legal": "与 Fatshark、Games Workshop、Nexus Mods 无隶属或背书关系。相关名称与商标归其各自权利人所有。",
         },
     }[lang]
     home_href = url_for(page_path, home)
-    footer_brand_img = url_for(page_path, "assets/emblem.png")
     docs_folder = f"{repo_url}/tree/{config['branch']}/docs"
+    brand_img = url_for(page_path, "assets/emblem-blue.png")
     return f"""
 <footer class="site-footer">
   <div class="container">
     <div class="footer-grid">
       <div class="footer-brand">
-        <a class="brand" href="{home_href}"><img src="{footer_brand_img}" width="38" height="38" alt=""><span class="brand-text"><span class="brand-name">MOURNINGSTAR</span><span class="brand-sub">{'哀星启动器' if lang == 'zh' else 'DARKTIDE LAUNCHER'}</span></span></a>
+        <a class="brand" href="{home_href}"><span class="brand-tile" aria-hidden="true"><img class="brand-mark" src="{brand_img}" width="28" height="28" alt=""></span><span class="brand-text"><span class="brand-name">MOURNINGSTAR</span><span class="brand-sub">{'哀星启动器' if lang == 'zh' else 'DARKTIDE LAUNCHER'}</span></span></a>
         <p>{texts['desc']}</p>
       </div>
       <div class="footer-col">
@@ -639,10 +628,9 @@ def site_footer(ctx: dict, lang: str, page_path: str) -> str:
       </div>
       <div class="footer-col">
         <h4>{texts['developers']}</h4>
-        <a href="{url_for(page_path, 'api/latest.json')}">{texts['api_latest']}</a>
-        <a href="{url_for(page_path, doc_route(lang, 'api'))}">{texts['api_docs']}</a>
         <a href="{repo_url}" target="_blank" rel="noopener noreferrer">{texts['github']}</a>
         <a href="{repo_url}/issues" target="_blank" rel="noopener noreferrer">{texts['issues']}</a>
+        <a href="{docs_folder}" target="_blank" rel="noopener noreferrer">{texts['docs_source']}</a>
       </div>
       <div class="footer-col">
         <h4>{texts['project']}</h4>
@@ -651,7 +639,6 @@ def site_footer(ctx: dict, lang: str, page_path: str) -> str:
         <a href="{url_for(page_path, doc_route(lang, 'legal'))}">{texts['legal']}</a>
         <a href="{url_for(page_path, doc_route(lang, 'licenses'))}">{texts['third_party']}</a>
         <a href="https://github.com/CiJhuiDi/DarktideModManager" target="_blank" rel="noopener noreferrer">{texts['upstream']}</a>
-        <a href="{docs_folder}" target="_blank" rel="noopener noreferrer">{'Docs source' if lang == 'en' else '文档源码'}</a>
       </div>
     </div>
     <div class="footer-bottom">
@@ -707,7 +694,8 @@ def render_shell(
   <link rel="alternate" hreflang="en" href="{esc(en_url)}">
   <link rel="alternate" hreflang="zh-CN" href="{esc(zh_url)}">
   <link rel="alternate" hreflang="x-default" href="{esc(en_url)}">
-  <meta name="theme-color" content="#060911">
+  <meta name="theme-color" content="#eef2f8">
+  <meta name="color-scheme" content="light">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Mourningstar Launcher">
   <meta property="og:title" content="{esc(title)}">
@@ -784,9 +772,6 @@ HOME_COPY = {
         "docs_kicker": "04 / FIELD MANUAL",
         "docs_h2": "Read the manual. Then break the meta.",
         "docs_p": "Every feature, protocol and caveat is documented in the repository — now readable as a proper site, in English and Simplified Chinese.",
-        "api_kicker": "05 / LAUNCHER UPDATE FEED",
-        "api_h2": "One static endpoint. Zero servers.",
-        "api_p": "The launcher update feed is plain JSON served by GitHub Pages. It always points at the newest stable release, with the official direct URL, the China-friendly accelerated URL, file size and SHA-256. No token, no backend — one GET is all a launcher needs.",
         "read_doc": "Read document",
     },
     "zh": {
@@ -829,9 +814,6 @@ HOME_COPY = {
         "docs_kicker": "04 / 作战手册",
         "docs_h2": "先把手册读明白。",
         "docs_p": "功能、协议与注意事项都来自仓库里的原始文档，现在以中英双语网站呈现，随仓库更新自动重建。",
-        "api_kicker": "05 / 启动器更新源",
-        "api_h2": "一个静态端点，零后端。",
-        "api_p": "更新检查接口就是 GitHub Pages 上的一份 JSON：始终指向最新稳定版，同时给出 GitHub 官方直链、国内加速链、文件大小与 SHA-256。启动器只需一次 GET，无需令牌，也无需自建服务器。",
         "read_doc": "阅读文档",
     },
 }
@@ -944,59 +926,28 @@ def render_home(ctx: dict, lang: str) -> str:
     docs_cards = "".join(
         doc_card(ctx, lang, slug, page_path, DOC_ORDER.index(slug) + 1) for slug in HOME_DOC_ORDER
     )
-    api_endpoint = absolute_url(ctx["config"], "api/latest.json")
-    sample = {
-        "schemaVersion": 1,
-        "version": latest["version"],
-        "tag": latest["tag"],
-        "publishedAt": latest["publishedAt"],
-        "download": {
-            "name": download["name"],
-            "size": download["size"],
-            "sha256": download["sha256"],
-            "directUrl": download["directUrl"],
-            "acceleratedUrl": download["acceleratedUrl"],
-        },
-    }
-    sample_html = highlight_json(sample)
 
     if lang == "en":
         secondary_label = f"{copy['secondary']}"
-        note_icon = icon("shield")
         features_link = url_for(page_path, ROUTES["en"]["docs_index"])
         btn_secondary = f'<a class="btn btn-outline btn-large" href="{secondary_href}">{esc(secondary_label)} {icon("arrow-right")}</a>'
         hero_primary_text = f'{icon("download")} {esc(hero_primary_label)} <span class="btn-meta">v{esc(latest["version"])}</span>'
         docs_all_label = "Browse all documentation"
-        more_label = "API reference"
-        json_label = "View latest.json"
-        code_title = "latest.json · fields shown for clarity"
         signal_html = "".join(
             f"<div><span>{esc(label)}</span><strong>{esc(value.format(version=latest['version'], size=size))}</strong></div>"
             for label, value in copy["signal"]
         )
-        section_titles = {
-            "features_more": "Explore the details",
-            "api_url_label": "Launcher update endpoint",
-            "gallery_note": copy["gallery_note"],
-        }
     else:
         features_link = url_for(page_path, ROUTES["zh"]["docs_index"])
         btn_secondary = f'<a class="btn btn-outline btn-large" href="{secondary_href}">{esc(copy["secondary"])} {icon("arrow-right")}</a>'
         hero_primary_text = f'{icon("download")} {esc(hero_primary_label)} <span class="btn-meta">v{esc(latest["version"])}</span>'
         docs_all_label = "浏览全部文档"
-        more_label = "API 文档"
-        json_label = "查看 latest.json"
-        code_title = "latest.json · 为便于阅读仅展示部分字段"
         signal_html = "".join(
             f"<div><span>{esc(label)}</span><strong>{esc(value.format(version=latest['version'], size=size))}</strong></div>"
             for label, value in copy["signal"]
         )
-        section_titles = {
-            "features_more": "查看功能细节",
-            "api_url_label": "启动器更新接口",
-            "gallery_note": copy["gallery_note"],
-        }
 
+    emblem_url = url_for(page_path, "assets/emblem-blue.png")
     body = f"""
 <section class="hero">
   <div class="container hero-grid">
@@ -1014,7 +965,7 @@ def render_home(ctx: dict, lang: str) -> str:
     <div class="hero-visual" aria-label="{esc(copy['hero_alt'])}">
       <div class="orbit orbit-a" aria-hidden="true"></div>
       <div class="orbit orbit-b" aria-hidden="true"></div>
-      <img class="hero-emblem" src="{url_for(page_path, 'assets/emblem.png')}" alt="" aria-hidden="true">
+      <img class="hero-emblem" src="{emblem_url}" width="512" height="512" alt="" aria-hidden="true">
       <span class="hero-chip hero-chip-top"><span class="live-dot"></span>v{esc(latest['version'])} · STABLE</span>
       <figure class="hero-shot">
         <img src="{url_for(page_path, 'assets/screenshots/mods.webp')}" width="1180" height="790" alt="{esc(copy['hero_alt'])}">
@@ -1078,28 +1029,6 @@ def render_home(ctx: dict, lang: str) -> str:
   </div>
 </section>
 
-<section class="section api-section" id="api">
-  <div class="container">
-    <div class="api-panel">
-      <div class="api-copy">
-        <span class="kicker">{esc(copy['api_kicker'])}</span>
-        <h2>{esc(copy['api_h2'])}</h2>
-        <p>{esc(copy['api_p'])}</p>
-        <div class="api-endpoint">
-          <span class="api-method">GET</span><code>{esc(api_endpoint)}</code>{copy_button(api_endpoint, lang)}
-        </div>
-        <div class="api-actions">
-          <a class="btn btn-primary" href="{url_for(page_path, doc_route(lang, 'api'))}">{more_label} {icon('arrow-right')}</a>
-          <a class="api-inline-link" href="{url_for(page_path, 'api/latest.json')}">{json_label} →</a>
-        </div>
-      </div>
-      <div class="api-code" aria-label="Example update response">
-        <div class="code-head"><i></i><i></i><i></i><span>{code_title}</span></div>
-        <pre><code>{sample_html}</code></pre>
-      </div>
-    </div>
-  </div>
-</section>
 """
     switch_route = ROUTES[OTHER_LANG[lang]]["home"]
     return render_shell(
@@ -1126,20 +1055,20 @@ def render_docs_index(ctx: dict, lang: str) -> str:
     repo_url = f"https://github.com/{ctx['config']['owner']}/{ctx['config']['repo']}"
     if lang == "en":
         title = "Documentation — Mourningstar Launcher"
-        description = "English documentation for Mourningstar Launcher: features, Nexus Mods integration, architecture, building, update API, legal notices and third-party licenses."
+        description = "English documentation for Mourningstar Launcher: features, Nexus Mods integration, architecture, building, legal notices and third-party licenses."
         kicker = "FIELD MANUAL · ENGLISH"
         h1 = 'Everything, <span class="gold">documented.</span>'
         intro = "Feature deep-dives, architecture notes and the details behind the buttons. Every page is rendered from the repository's own Markdown so the site never drifts from the source."
         label = "Choose your chapter"
-        note = f'<a href="{repo_url}/tree/main/docs">Docs source on GitHub</a><a href="{url_for(page_path, "api/latest.json")}">Update API · latest.json</a><a href="{url_for(page_path, ROUTES["en"]["releases"])}">Changelog</a>'
+        note = f'<a href="{repo_url}/tree/main/docs">Docs source on GitHub</a><a href="{url_for(page_path, ROUTES["en"]["releases"])}">Changelog</a><a href="{url_for(page_path, ROUTES["en"]["home"])}">Download</a>'
     else:
         title = "文档 — 哀星启动器 · Mourningstar"
-        description = "哀星启动器的中文文档：功能详解、Nexus Mods 集成、架构说明、构建发布、更新 API、法律声明与第三方许可。"
+        description = "哀星启动器的中文文档：功能详解、Nexus Mods 集成、架构说明、构建发布、法律声明与第三方许可。"
         kicker = "作战手册 · 简体中文"
         h1 = '把每个细节，<span class="gold">写清楚。</span>'
-        intro = "从功能细节到架构、构建和更新接口，所有页面都直接由仓库 Markdown 生成，文档与代码保持同一份真相。"
+        intro = "从功能细节到架构与构建发布，所有页面都直接由仓库 Markdown 生成，文档与代码保持同一份真相。"
         label = "选择章节"
-        note = f'<a href="{repo_url}/tree/main/docs/zh-CN">文档源码（GitHub）</a><a href="{url_for(page_path, "api/latest.json")}">更新 API · latest.json</a><a href="{url_for(page_path, ROUTES["zh"]["releases"])}">更新日志</a>'
+        note = f'<a href="{repo_url}/tree/main/docs/zh-CN">文档源码（GitHub）</a><a href="{url_for(page_path, ROUTES["zh"]["releases"])}">更新日志</a><a href="{url_for(page_path, ROUTES["zh"]["home"])}">下载</a>'
     cards = "".join(doc_card(ctx, lang, slug, page_path, index) for index, slug in enumerate(DOC_ORDER, 1))
     body = f"""
 <section class="docs-index-hero">
@@ -1306,18 +1235,18 @@ def render_releases(ctx: dict, lang: str) -> str:
     route = ROUTES[lang]["releases"]
     if lang == "en":
         title = "Changelog — Mourningstar Launcher"
-        description = "Release history for Mourningstar Launcher, pulled from GitHub Releases at build time — the same data that feeds the launcher update API."
+        description = "Release history for Mourningstar Launcher, pulled from GitHub Releases at build time."
         kicker = "RELEASE LOG"
         h1 = "Every version, dated and documented."
-        intro = "Stable releases pulled from GitHub at build time. The same data feeds the launcher update API, so what you read here is what a launcher sees."
+        intro = "Stable releases pulled from GitHub at build time, with installers, highlights and the dates they shipped."
         github_label = "All releases on GitHub"
         empty = "No stable release with an installer was found."
     else:
         title = "更新日志 — 哀星启动器 · Mourningstar"
-        description = "哀星启动器版本记录，构建时从 GitHub Releases 拉取，与启动器更新 API 使用同一份数据。"
+        description = "哀星启动器版本记录，构建时从 GitHub Releases 拉取。"
         kicker = "版本记录"
         h1 = "每个版本，都有迹可循。"
-        intro = "稳定性版本由构建时从 GitHub 自动拉取，与启动器更新 API 共用同一份数据：这里看到的，就是启动器会拿到的。"
+        intro = "稳定版本由构建时从 GitHub 自动拉取，包含安装包、更新要点与发布时间。"
         github_label = "在 GitHub 查看全部版本"
         empty = "暂未找到带安装包的稳定版本。"
 
@@ -1351,7 +1280,7 @@ def render_releases(ctx: dict, lang: str) -> str:
     <p>{intro}</p>
   </header>
   <div class="release-list">{cards_html}</div>
-  <p class="gallery-note" style="text-align:left;margin-top:26px"><a class="api-inline-link" href="{github_url}" target="_blank" rel="noopener noreferrer">{github_label} ↗</a></p>
+  <p class="gallery-note" style="text-align:left;margin-top:26px"><a class="inline-link" href="{github_url}" target="_blank" rel="noopener noreferrer">{github_label} ↗</a></p>
 </div>
 """
     return render_shell(
@@ -1433,7 +1362,7 @@ def build_sitemap(ctx: dict, generated_date: str) -> str:
         ("zh/releases/", "weekly", "0.6"),
     ]
     for slug in DOC_ORDER:
-        priority = "0.8" if slug in ("features", "api") else "0.7"
+        priority = "0.8" if slug == "features" else "0.7"
         routes.append((doc_route("en", slug), "monthly", priority))
         routes.append((doc_route("zh", slug), "monthly", priority))
     lines = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']

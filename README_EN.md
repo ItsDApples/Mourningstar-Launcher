@@ -1,6 +1,6 @@
 [English](README_EN.md) | [简体中文](README.md)
 
-**Website & docs:** [itsdapples.github.io/Mourningstar-Launcher](https://itsdapples.github.io/Mourningstar-Launcher/) · **Launcher update API:** [docs/API.md](docs/API.md)
+**Website & docs:** [itsdapples.github.io/Mourningstar-Launcher](https://itsdapples.github.io/Mourningstar-Launcher/)
 
 # Mourningstar Launcher
 
@@ -65,7 +65,7 @@ Mourningstar Launcher references the feature design of the upstream Darktide Mod
 - **Nexus Mods**: public GraphQL search/details; personal API Key + official REST `download_link.json`; Premium downloads directly, free accounts continue through the `nxm://` callback from the browser's "Mod Manager Download" button; update checks cover all installed Mods with selectable batch updates.
 - **Logs & diagnostics**: log levels/search, Mod error ranking, crash analysis, diagnostic ZIP export and one-click reveal in Explorer.
 - **Treasure Box**: sidebar entry with vertical navigation for "Useful Docs & Links" and "Handy Tools". Documents are external-link cards to the original author's page without reposting content; Handy Tools includes "Launch via Original Launcher", **Frame Generation Unlock** (backs up and replaces `binaries\dbghelp.dll`, with restore), and **Memory / Streaming Texture Optimization** (backs up and edits `Launcher.exe.config`, `settings_common.ini` and `win32_settings.ini`, with one-click restore).
-- **Launcher auto-update**: checks the project's static update API (`/api/v1/latest.json`) at startup and every 6 hours, or manually from Settings → About; shows release notes; automatically chooses the download route from the egress IP (accelerated mirror in mainland China, direct GitHub URL elsewhere, with automatic fallback), verifies file size and SHA-256, then launches the installer.
+- **Launcher auto-update**: checks the project's official website for the latest stable release at startup and every 6 hours, or manually from Settings → About; shows release notes; automatically chooses the download route from the egress IP (accelerated mirror in mainland China, direct GitHub URL elsewhere, with automatic fallback), verifies file size and SHA-256, then launches the installer.
 - **UI & settings**: light luminous glass interface, six themes, new emblem and custom in-app logo color; settings tabs "General / Appearance / Backup & Cache / About / Developer (hidden)".
 
 > See **[Detailed Features](docs/FEATURES.md)** for the complete documentation.
@@ -103,7 +103,6 @@ Mourningstar_v<version>_x64-setup.exe
 | [Building & Releasing](docs/BUILDING.md) | Local build, dependencies, CI / Release flow and versioning steps |
 | [Legal & Disclaimer](docs/LEGAL.md) | Unofficial notice, usage risks, disclaimer, upstream and third-party attribution |
 | [Third-Party Licenses](THIRD_PARTY_LICENSES.md) | Licenses for DMF, dtkit-patch, dt-mod-autopatch and other components |
-| [Launcher Update API](docs/API.md) | Static update feed contract for launchers: fields, examples and check flow |
 
 ## Building
 
