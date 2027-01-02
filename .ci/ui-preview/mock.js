@@ -133,7 +133,7 @@
     if (method === 'launcher_update_check_start') return { ok: true, started: true, running: true, jobId: 1 };
     if (method === 'launcher_update_check_status') return { ok: true, jobId: 1, running: false, result: launcherCheckResult, error: null };
     if (method === 'export_diagnostics') {
-      await new Promise((resolve) => setTimeout(resolve, 700));
+      await new Promise((resolve) => setTimeout(resolve, 2200));
       return { ok: true, name: 'Mourningstar_diagnostics_20270101_170000.zip', path: 'C:\\Users\\Player\\AppData\\Roaming\\com.itsdapples.mourningstar\\exports\\Mourningstar_diagnostics_20270101_170000.zip' };
     }
     const previewStorageInfo = { ok: true, dataDir: 'C:\\Users\\Player\\AppData\\Roaming\\com.itsdapples.mourningstar', backupDir: 'C:\\Users\\Player\\AppData\\Roaming\\com.itsdapples.mourningstar\\backups', downloadsDir: 'C:\\Users\\Player\\AppData\\Roaming\\com.itsdapples.mourningstar\\downloads', exportsDir: 'C:\\Users\\Player\\AppData\\Roaming\\com.itsdapples.mourningstar\\exports', backupCount: 6, backupBytes: 186000000, downloadsBytes: 52000000, shaderCacheBytes: 8400000, exportsBytes: 24000000, lastCleanupAt: '2026-12-29T10:00:00', settings: { enabled: true, intervalDays: 7, backupRetentionDays: 30, cacheRetentionDays: 14, backupMaxPerType: 10, backupMaxTotalMb: 2048 } };

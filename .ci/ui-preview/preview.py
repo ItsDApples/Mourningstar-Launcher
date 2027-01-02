@@ -91,7 +91,7 @@ def main():
                 page.locator('#taskFab').click(); page.wait_for_timeout(150)
                 page.screenshot(path=str(out / "20-task-center-1180x790.png"))
                 results.append({"shot": "20-task-center-1180x790.png", "state": page.evaluate("() => ({ active: (document.querySelector('.view.active') || {}).id, title: document.getElementById('viewTitle').textContent, tiles: document.querySelectorAll('.task-tile').length, running: document.querySelectorAll('.task-tile.task-running').length, percent: parseInt((document.querySelector('.task-tile.task-running .task-percent') || {}).textContent || '0', 10), hasCancel: !!document.querySelector('.task-tile.task-running [data-task-action=\"cancel\"]'), hasBar: !!document.querySelector('.task-tile.task-running .task-bar i'), summary: document.getElementById('taskSummary').textContent })")})
-                page.wait_for_timeout(850)
+                page.wait_for_timeout(2300)
                 results.append({"shot": "20-task-done-1180x790.png", "state": page.evaluate("() => ({ tiles: document.querySelectorAll('.task-tile').length, success: document.querySelectorAll('.task-tile.task-success').length, percent: (document.querySelector('.task-tile.task-success .task-percent') || {}).textContent || '', hasDismiss: !!document.querySelector('.task-tile.task-success [data-task-action=\"dismiss\"]'), noCancel: !document.querySelector('.task-tile.task-running [data-task-action=\"cancel\"]') })")})
         # Nexus discovery page + file detail modal
         page.locator('.nav-btn[data-view="nexus"]').click(); page.wait_for_timeout(900)
