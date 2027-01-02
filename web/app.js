@@ -1258,7 +1258,14 @@
   }
   async function exportPack(mode) {
     $('exportMenu').classList.add('hidden');
-    try { const r = await withActivity('pack-export', '正在导出整合包…', () => rpc('export_pack', { mode })); if (!r.ok) throw new Error(r.error || '导出失败'); toast(r.message || '导出完成', 'ok'); }
+    try {
+      const r = await withActivity('pack-export', '正在导出整合包…', () => rpc('export_pack', { mode }));
+      if (!r.ok) throw new Error(r.error || '导出失败');
+      toastAction(`整合包已导出：${r.name || ''}`, '打开所在文件夹', async () => {
+        const rr = await rpc('reveal_file', { path: r.path });
+        if (!rr || !rr.ok) throw new Error((rr && rr.error) || '打开所在文件夹失败');
+      }, 'ok', 12000);
+    }
     catch (e) { showErr(e); }
   }
 
