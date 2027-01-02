@@ -71,9 +71,21 @@ public sealed partial class Workspace
         }
         try
         {
-            // 用户主动停用（自动装载插件为 .off）时不强行补丁；否则启动前确保数据库已打补丁
-            var off = Path.Combine(dir, "binaries", "plugins", "_dt_mod_autopatch.dll.off");
-            if (!File.Exists(off)) RunPatchInternal("--patch");
+            // 用户主动停用（自动装载插件为 .off）或不加载 DMF 时不强行补丁；启用 Mod 时必须确保补丁真实完整，避免游戏因缺失 patch_999 触发 Fatal Error。
+            var plugin = Path.Combine(dir, "binaries", "plugins", "_dt_mod_autopatch.dll");
+            var off = plugin + ".off";
+            if (File.Exists(plugin) && !File.Exists(off))
+            {
+                var patchRun = RunPatchInternalCore("--patch");
+                if (!patchRun.Ok)
+                    return new { ok = false, error = "已阻止启动，避免游戏出现 Fatal Error：" + (patchRun.Error ?? "DMF 补丁未完整应用") };
+            }
+            else
+            {
+                var pst = GetPatchStateInternal();
+                if (pst.DatabaseHasPatchMarker && pst.MissingPatches.Count > 0)
+                    return new { ok = false, error = $"检测到不完整的 DMF 补丁：bundle 缺少 {pst.MissingPatches.Count} 个 patch_999 文件。请先在设置中停用 Mod 系统，或使用 Steam 验证游戏文件完整性后再启动" };
+            }
             // 复刻官方启动器：校验/重建着色器缓存；任何失败都不阻止启动
             var shaderInfo = PrepareShaderForLaunch();
             var psi = new ProcessStartInfo(exe)

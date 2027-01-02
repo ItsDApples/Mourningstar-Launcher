@@ -135,11 +135,44 @@ public sealed class WorkspaceTests : IDisposable
         _ws.PayloadDir = payload;
         Assert.False(_ws.GetDmfState().Installed);
         var res = _ws.InstallDmf();
-        Assert.Contains("\"ok\": true", JsonDefaults.ToJson(res));
+        var resJson = JsonDefaults.ToJson(res);
+        Assert.Contains("\"componentsInstalled\"", resJson);
+        Assert.Contains("\"ok\": false", resJson); // 测试里 dtkit-patch 是占位文件，补丁无法真正应用
         var state = _ws.GetDmfState();
         Assert.True(state.Installed);
         Assert.Equal("master 2026-08-19", state.PayloadVersion);
         Assert.True(File.Exists(Path.Combine(_game, "mods", "dmf", "dmf.mod")));
+    }
+
+    [Fact]
+    public void DmfPatchState_DetectsMissingPatchFileAndBlocksLaunch()
+    {
+        var bundle = Path.Combine(_game, "bundle");
+        var db = Path.Combine(bundle, "bundle_database.data");
+        File.WriteAllText(db, "bundle 9ba626afa44a3aa3.patch_999 from package 9ba626af", Encoding.ASCII);
+        var missingState = JsonDefaults.ToJson(_ws.GetPatchState());
+        Assert.Contains("\"patched\": false", missingState);
+        Assert.Contains("\"databaseHasPatchMarker\": true", missingState);
+        Assert.Contains("9ba626afa44a3aa3.patch_999", missingState);
+        var patchFile = Path.Combine(bundle, "9ba626afa44a3aa3.patch_999");
+        File.WriteAllText(patchFile, "patched", Encoding.ASCII);
+        var completeState = JsonDefaults.ToJson(_ws.GetPatchState());
+        Assert.Contains("\"patched\": true", completeState);
+        Assert.Contains("\"missingPatches\": []", completeState);
+
+        File.Delete(patchFile);
+        Directory.CreateDirectory(Path.Combine(_game, "binaries", "plugins"));
+        File.WriteAllText(Path.Combine(_game, "binaries", "Darktide.exe"), "placeholder");
+        File.WriteAllText(Path.Combine(_game, "binaries", "plugins", "_dt_mod_autopatch.dll"), "placeholder");
+        var previous = Environment.GetEnvironmentVariable("DMM_SKIP_STEAM_CHECK");
+        Environment.SetEnvironmentVariable("DMM_SKIP_STEAM_CHECK", "1");
+        try
+        {
+            var launch = JsonDefaults.ToJson(_ws.LaunchGame());
+            Assert.Contains("\"ok\": false", launch);
+            Assert.Contains("已阻止启动", launch);
+        }
+        finally { Environment.SetEnvironmentVariable("DMM_SKIP_STEAM_CHECK", previous); }
     }
 
     [Fact]

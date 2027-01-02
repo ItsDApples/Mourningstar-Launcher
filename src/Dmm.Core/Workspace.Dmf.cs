@@ -109,20 +109,43 @@ public sealed partial class Workspace
                 var on = Path.Combine(GameDir!, "binaries", "plugins", "_dt_mod_autopatch.dll");
                 try { File.Move(off, on, true); } catch { }
             }
-            var patch = RunPatchInternal("--patch");
+            var patchRun = RunPatchInternalCore("--patch");
+            var patch = patchRun.Payload;
             var message = $"DMF {(force ? "覆盖更新" : "安装")}完成（{installed.Count} 个组件）";
             var st = GetDmfState();
             message += st.Installed ? "，DMF 组件已就绪" : "，但组件仍不完整";
-            return (object)new { ok = true, message, componentsInstalled = installed, backedUp = backed, state = st, patch };
+            if (!patchRun.Ok) message += "；但游戏补丁未完整应用：" + (patchRun.Error ?? "未知错误");
+            return (object)new
+            {
+                ok = st.Installed && patchRun.Ok, message,
+                error = patchRun.Ok ? null : (patchRun.Error ?? "DMF 补丁未完整应用"),
+                componentsInstalled = installed, backedUp = backed, state = st, patch,
+            };
         }
     });
 
-    public object GetPatchState()
+    private sealed class PatchStateInfo
+    {
+        public bool Patched { get; init; }
+        public bool ToolExists { get; init; }
+        public string ToolPath { get; init; } = "";
+        public bool DatabaseExists { get; init; }
+        public bool DatabaseHasPatchMarker { get; init; }
+        public List<string> References { get; init; } = new();
+        public List<string> MissingPatches { get; init; } = new();
+        public int PatchFileCount { get; init; }
+    }
+
+    private string DmfPatchBackupFile => Path.Combine(Paths.BackupsDir, "dmf_patch_original", "bundle_database.data");
+
+    private PatchStateInfo GetPatchStateInternal()
     {
         var dir = GameDir ?? "";
         var tool = Path.Combine(dir, "tools", "dtkit-patch.exe");
         var db = Path.Combine(dir, "bundle", "bundle_database.data");
-        var patched = false;
+        var bundleDir = Path.Combine(dir, "bundle");
+        var hasMarker = false;
+        var references = new List<string>();
         try
         {
             if (File.Exists(db))
@@ -132,18 +155,93 @@ public sealed partial class Workspace
                 var buf = new byte[len];
                 var read = 0;
                 while (read < len) { var n = fs.Read(buf, read, len - read); if (n <= 0) break; read += n; }
-                patched = Encoding.ASCII.GetString(buf, 0, read).Contains("patch_999", StringComparison.Ordinal);
+                var ascii = Encoding.ASCII.GetString(buf, 0, read);
+                hasMarker = ascii.Contains("patch_999", StringComparison.OrdinalIgnoreCase);
+                if (hasMarker)
+                {
+                    references = Regex.Matches(ascii, @"[0-9a-fA-F]{16}\.patch_999")
+                        .Select(m => m.Value.ToLowerInvariant()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                }
             }
         }
         catch { }
-        return new { patched, toolExists = File.Exists(tool), toolPath = tool, databaseExists = File.Exists(db) };
+        var patchFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            if (Directory.Exists(bundleDir))
+                foreach (var f in Directory.EnumerateFiles(bundleDir, "*.patch_999"))
+                    patchFiles.Add(Path.GetFileName(f));
+        }
+        catch { }
+        var missing = references.Where(r => !patchFiles.Contains(r)).ToList();
+        var patched = hasMarker && missing.Count == 0 && (references.Count > 0 || patchFiles.Count > 0);
+        return new PatchStateInfo
+        {
+            Patched = patched, ToolExists = File.Exists(tool), ToolPath = tool, DatabaseExists = File.Exists(db),
+            DatabaseHasPatchMarker = hasMarker, References = references, MissingPatches = missing, PatchFileCount = patchFiles.Count,
+        };
     }
 
-    public object RunPatchInternal(string action)
+    public object GetPatchState()
+    {
+        var st = GetPatchStateInternal();
+        return new
+        {
+            patched = st.Patched, toolExists = st.ToolExists, toolPath = st.ToolPath, databaseExists = st.DatabaseExists,
+            missingPatches = st.MissingPatches, referenceCount = st.References.Count, patchFileCount = st.PatchFileCount,
+            databaseHasPatchMarker = st.DatabaseHasPatchMarker,
+        };
+    }
+
+    private bool BackupBundleDatabaseBeforePatch(string dir)
+    {
+        var db = Path.Combine(dir, "bundle", "bundle_database.data");
+        if (!File.Exists(db) || File.Exists(DmfPatchBackupFile)) return File.Exists(DmfPatchBackupFile);
+        try
+        {
+            // 只备份未打补丁的原始数据库；已经带 patch_999 的数据库不是干净原件。
+            var bytes = File.ReadAllBytes(db);
+            var ascii = Encoding.ASCII.GetString(bytes);
+            if (ascii.Contains("patch_999", StringComparison.OrdinalIgnoreCase)) return false;
+            Directory.CreateDirectory(Path.GetDirectoryName(DmfPatchBackupFile)!);
+            File.Copy(db, DmfPatchBackupFile, true);
+            return true;
+        }
+        catch { return false; }
+    }
+
+    private bool RestoreBundleDatabaseBackup(string dir, bool removePatchFiles)
+    {
+        try
+        {
+            var db = Path.Combine(dir, "bundle", "bundle_database.data");
+            if (!File.Exists(DmfPatchBackupFile)) return false;
+            Directory.CreateDirectory(Path.GetDirectoryName(db)!);
+            var tmp = db + ".mourningstar.restore.tmp";
+            File.Copy(DmfPatchBackupFile, tmp, true);
+            File.Move(tmp, db, true);
+            if (removePatchFiles)
+            {
+                var bundleDir = Path.Combine(dir, "bundle");
+                if (Directory.Exists(bundleDir))
+                    foreach (var f in Directory.EnumerateFiles(bundleDir, "*.patch_999"))
+                        try { File.Delete(f); } catch { }
+            }
+            return true;
+        }
+        catch { return false; }
+    }
+
+    private (bool Ok, string? Error, object Payload) RunPatchInternalCore(string action)
     {
         var dir = GameDir ?? "";
         var tool = Path.Combine(dir, "tools", "dtkit-patch.exe");
-        if (!File.Exists(tool)) return new { ok = false, error = "未找到 tools\\dtkit-patch.exe，无法操作 DMF 组件" };
+        if (!File.Exists(tool))
+        {
+            var err = "未找到 tools\\dtkit-patch.exe，无法操作 DMF 组件";
+            return (false, err, new { ok = false, error = err });
+        }
+        if (action == "--patch") BackupBundleDatabaseBeforePatch(dir);
         try
         {
             var psi = new ProcessStartInfo(tool)
@@ -157,13 +255,53 @@ public sealed partial class Workspace
             using var p = Process.Start(psi)!;
             var stdout = p.StandardOutput.ReadToEnd();
             var stderr = p.StandardError.ReadToEnd();
-            if (!p.WaitForExit(120000)) { try { p.Kill(true); } catch { } return new { ok = false, error = "dtkit-patch 执行超时" }; }
+            if (!p.WaitForExit(120000))
+            {
+                try { p.Kill(true); } catch { }
+                var timeoutErr = "dtkit-patch 执行超时";
+                var rolled = false;
+                if (action == "--patch") rolled = RestoreBundleDatabaseBackup(dir, true);
+                return (false, timeoutErr, new { ok = false, error = timeoutErr + (rolled ? "；已恢复原始 bundle 数据库" : ""), patched = GetPatchState() });
+            }
             var output = (stdout.Length > 0 ? stdout : stderr);
             if (output.Length > 600) output = output[^600..];
-            return new { ok = p.ExitCode == 0, returncode = p.ExitCode, output, patched = GetPatchState() };
+            var st = GetPatchStateInternal();
+            if (action == "--patch")
+            {
+                if (p.ExitCode != 0 || !st.Patched)
+                {
+                    var missing = st.MissingPatches.Count;
+                    var reason = missing > 0
+                        ? $"DMF 补丁不完整：bundle 数据库引用的 {missing} 个 patch_999 文件缺失"
+                        : "DMF 补丁应用后未通过完整性校验";
+                    var restored = RestoreBundleDatabaseBackup(dir, true);
+                    var err = reason + (restored ? "；已恢复原始 bundle 数据库并清理不完整补丁，请验证游戏完整性后重试" : "；未能恢复原始 bundle 数据库，请使用 Steam 验证游戏文件完整性");
+                    return (false, err, new { ok = false, returncode = p.ExitCode, output, error = err, rollback = restored, patched = GetPatchState() });
+                }
+                return (true, null, new { ok = true, returncode = p.ExitCode, output, patched = GetPatchState() });
+            }
+            if (action == "--unpatch")
+            {
+                if (p.ExitCode != 0 || st.DatabaseHasPatchMarker)
+                {
+                    var restored = RestoreBundleDatabaseBackup(dir, true);
+                    var err = restored
+                        ? "dtkit-patch 停用未完全成功，已使用备份恢复原始 bundle 数据库并清理 patch_999 文件"
+                        : "dtkit-patch 停用失败，且没有可用的原始数据库备份；请使用 Steam 验证游戏文件完整性";
+                    return (restored, restored ? null : err, new { ok = restored, returncode = p.ExitCode, output, error = err, rollback = restored, patched = GetPatchState() });
+                }
+                return (true, null, new { ok = true, returncode = p.ExitCode, output, patched = GetPatchState() });
+            }
+            return (p.ExitCode == 0, p.ExitCode == 0 ? null : "dtkit-patch 执行失败", new { ok = p.ExitCode == 0, returncode = p.ExitCode, output, patched = GetPatchState() });
         }
-        catch (Exception ex) { return new { ok = false, error = ex.Message }; }
+        catch (Exception ex)
+        {
+            var rolled = action == "--patch" && RestoreBundleDatabaseBackup(dir, true);
+            return (false, ex.Message, new { ok = false, error = ex.Message + (rolled ? "；已恢复原始 bundle 数据库" : ""), rollback = rolled, patched = GetPatchState() });
+        }
     }
+
+    public object RunPatchInternal(string action) => RunPatchInternalCore(action).Payload;
 
     public object ToggleDmfPatch(bool enable) => WithWriteGuard<object>(() => enable ? RunPatchInternal("--patch") : RunPatchInternal("--unpatch"));
 }
