@@ -289,7 +289,7 @@
       const mode = { listMode: 'merge', folderMode: 'merge' };
       const listOpts = [
         { value: 'replace', label: '替换', desc: '用包内 mod_load_order.txt 替换当前清单；包内没有清单时启用包内全部模组' },
-        { value: 'merge', label: '合并', desc: '两边都有的 Mod 保留本地启停/顺序/备注（本地停用不会被包内启用覆盖），只追加本地没有的包内条目' },
+    { value: 'merge', label: '合并', desc: '两边都有的 Mod 保留本地启停/备注，相对顺序按包内清单同步；本地独有 Mod 保持位置；只追加本地没有的包内条目' },
         { value: 'keep', label: '保留原有', desc: '完全不写加载清单，原有启停、顺序、备注都保持不变' },
       ];
       const folderOpts = [

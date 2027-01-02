@@ -282,7 +282,8 @@ public sealed partial class Workspace
             var folderMode = FolderModes.Contains(requestedFolderMode) ? requestedFolderMode! : legacyFolder;
             var packOrderFile = Path.Combine(packModsDir, "mod_load_order.txt");
             if (!File.Exists(packOrderFile)) packOrderFile = Path.Combine(packRoot, "mod_load_order.txt");
-            var packEntries = File.Exists(packOrderFile) ? ParseLoadOrder(File.ReadAllText(packOrderFile, Encoding.UTF8), packNames) : new List<LoadOrderEntry>();
+            var packHasOrder = File.Exists(packOrderFile);
+            var packEntries = packHasOrder ? ParseLoadOrder(File.ReadAllText(packOrderFile, Encoding.UTF8), packNames) : new List<LoadOrderEntry>();
             var currentEntries = NormalizeEntries(ReadLoadOrder());
             var currentKnown = currentEntries.Where(e => e.IsModLike).Select(e => e.Name).ToHashSet(StringComparer.Ordinal);
             // 合并时需把“已安装但未写入清单（表现为停用）”的本地 Mod 也视为已存在，不能用包内启用状态把它重新启用。
@@ -353,7 +354,7 @@ public sealed partial class Workspace
             else if (listMode == "merge")
             {
                 var entries = NormalizeEntries(currentEntries);
-                var imported = File.Exists(packOrderFile)
+                var imported = packHasOrder
                     ? packEntries.Where(e => e.IsModLike && (e.Name == "dmf" || e.Name == "base" || packNames.Contains(e.Name, StringComparer.Ordinal))).ToList()
                     : packNames.OrderBy(n => n, StringComparer.OrdinalIgnoreCase).Select(n => new LoadOrderEntry { Kind = "mod", Raw = n, Name = n }).ToList();
                 foreach (var ie in imported)
@@ -362,8 +363,8 @@ public sealed partial class Workspace
                     if (idx >= 0)
                     {
                         var existing = entries[idx];
-                        // 合并规则：重叠的 Mod 完全采用启动器当前状态（启用/停用、顺序、备注优先保留）；
-                        // 仅当本地没有备注时补上包内备注；包里的启停状态不会覆盖本地已有条目。
+                        // 合并规则：重叠的 Mod 启用/停用与备注优先保留本地状态，仅当本地没有备注时补上包内备注；
+                        // 相对加载顺序在下方按包内清单统一同步。
                         if (string.IsNullOrWhiteSpace(existing.Annotation) && !string.IsNullOrWhiteSpace(ie.Annotation))
                             WithAnnotation(existing, ie.Annotation);
                         entries[idx] = existing;
@@ -376,6 +377,7 @@ public sealed partial class Workspace
                     }
                     else entries.Add(ie.Clone());
                 }
+                if (packHasOrder) entries = ReorderByPackWithLocalExtras(entries, imported);
                 WriteLoadOrder(entries);
                 listChanged = true;
             }
@@ -409,6 +411,26 @@ public sealed partial class Workspace
     private static string ListModeLabel(string mode) => mode switch { "replace" => "替换", "merge" => "合并", "keep" => "保留原有", "keep_append_disabled" => "保留原有并追加新模组停用行", _ => mode };
     private static string FolderModeLabel(string mode) => mode switch { "replace" => "替换", "merge" => "合并", "keep" => "保留原有", _ => mode };
 
+    /// <summary>
+    /// 合并清单时按包内顺序重排包内涉及的 Mod；未出现在包内的本地 Mod 保持原位置与相对顺序，避免系统项（dmf/base）被挤走。
+    /// </summary>
+    private static List<LoadOrderEntry> ReorderByPackWithLocalExtras(List<LoadOrderEntry> entries, List<LoadOrderEntry> imported)
+    {
+        var packNames = imported.Where(e => e.IsModLike && !string.IsNullOrEmpty(e.Name)).Select(e => e.Name).Distinct(StringComparer.Ordinal).ToList();
+        if (packNames.Count == 0) return entries;
+        var packSet = packNames.ToHashSet(StringComparer.Ordinal);
+        var byName = entries.Where(e => e.IsModLike && !string.IsNullOrEmpty(e.Name))
+            .GroupBy(e => e.Name, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        var slots = new List<int>();
+        for (var i = 0; i < entries.Count; i++)
+            if (entries[i].IsModLike && !string.IsNullOrEmpty(entries[i].Name) && packSet.Contains(entries[i].Name)) slots.Add(i);
+        var orderedPack = packNames.Where(byName.ContainsKey).Select(n => byName[n]).ToList();
+        var result = new List<LoadOrderEntry>(entries);
+        for (var i = 0; i < Math.Min(slots.Count, orderedPack.Count); i++) result[slots[i]] = orderedPack[i];
+        for (var i = slots.Count; i < orderedPack.Count; i++) result.Add(orderedPack[i]);
+        return NormalizeEntries(result);
+    }
+
     public object ExportPack(string mode = "enabled")
     {
         lock (_gate)
@@ -420,33 +442,65 @@ public sealed partial class Workspace
             var zipName = $"DMM_{mode}_{stamp}.zip";
             var zipPath = Path.Combine(Paths.ExportsDir, zipName);
             var entries = NormalizeEntries(ReadLoadOrder());
-            var enabled = EnabledNames(entries).Where(n => Directory.Exists(Path.Combine(ModsDir, n))).ToList();
+            var modEntries = entries.Where(e => e.IsModLike && !string.IsNullOrEmpty(e.Name)).ToList();
+            var installed = KnownModNames().Where(n => !Constants.SystemMods.Contains(n)).ToList();
+            var installedSet = installed.ToHashSet(StringComparer.Ordinal);
             var exportedMods = new List<string>();
+            if (mode == "enabled")
+            {
+                exportedMods = modEntries.Where(e => e.IsEnabled && Directory.Exists(Path.Combine(ModsDir, e.Name))).Select(e => e.Name).Distinct(StringComparer.Ordinal).ToList();
+            }
+            else if (mode == "all")
+            {
+                // 严格按当前加载顺序收集，未写入清单但已安装的 Mod 以停用行追加到末尾。
+                foreach (var e in modEntries)
+                    if (installedSet.Contains(e.Name) && !exportedMods.Contains(e.Name)) exportedMods.Add(e.Name);
+                foreach (var n in installed.OrderBy(n => n, StringComparer.OrdinalIgnoreCase))
+                    if (!exportedMods.Contains(n)) exportedMods.Add(n);
+            }
             using (var zip = ZipFile.Open(zipPath, ZipArchiveMode.Create))
             {
-                if (mode != "list")
+                foreach (var n in exportedMods)
                 {
-                    var names = mode == "enabled" ? enabled : KnownModNames().Where(n => !Constants.SystemMods.Contains(n)).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
-                    foreach (var n in names)
+                    var dir = Path.Combine(ModsDir, n);
+                    if (!Directory.Exists(dir)) continue;
+                    foreach (var file in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
                     {
-                        var dir = Path.Combine(ModsDir, n);
-                        if (!Directory.Exists(dir)) continue;
-                        foreach (var file in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
-                        {
-                            var rel = Path.GetRelativePath(ModsDir, file).Replace('\\', '/');
-                            zip.CreateEntryFromFile(file, "mods/" + rel, CompressionLevel.Optimal);
-                        }
-                        exportedMods.Add(n);
+                        var rel = Path.GetRelativePath(ModsDir, file).Replace('\\', '/');
+                        zip.CreateEntryFromFile(file, "mods/" + rel, CompressionLevel.Optimal);
                     }
                 }
-                // 启用行只写 Mod 名（Mod Loader 不能带行尾备注）；备注单独写入 mod_notes.json。
-                var list = mode == "list" ? enabled : exportedMods.Where(enabled.Contains).ToList();
-                var sb = new StringBuilder("-- Mourningstar 导出清单\n");
-                foreach (var n in list) sb.AppendLine(n);
+                // 导出包保留完整加载顺序与启停状态；启用行只写 Mod 名，停用行允许带备注，备注另存 mod_notes.json。
+                var packOrder = new List<LoadOrderEntry>
+                {
+                    new() { Kind = "comment", Raw = "-- Mourningstar 导出清单" },
+                };
+                if (mode == "list")
+                {
+                    foreach (var e in modEntries.Where(e => e.IsEnabled))
+                        packOrder.Add(new LoadOrderEntry { Kind = "mod", Raw = e.Name, Name = e.Name });
+                }
+                else
+                {
+                    var exportedSet = exportedMods.ToHashSet(StringComparer.Ordinal);
+                    foreach (var e in modEntries)
+                    {
+                        if (!exportedSet.Contains(e.Name)) continue;
+                        if (mode == "enabled" && !e.IsEnabled) continue;
+                        packOrder.Add(e.Clone());
+                    }
+                    if (mode == "all")
+                    {
+                        var listed = packOrder.Where(e => e.IsModLike).Select(e => e.Name).ToHashSet(StringComparer.Ordinal);
+                        foreach (var n in exportedMods.Where(n => !listed.Contains(n)))
+                            packOrder.Add(new LoadOrderEntry { Kind = "disabled", Raw = "--" + n, Name = n });
+                    }
+                }
+                var orderText = RenderLoadOrder(packOrder);
                 var entry = zip.CreateEntry("mod_load_order.txt", CompressionLevel.Optimal);
-                using (var sw = new StreamWriter(entry.Open(), new UTF8Encoding(false))) sw.Write(sb.ToString());
+                using (var sw = new StreamWriter(entry.Open(), new UTF8Encoding(false))) sw.Write(orderText);
                 var store = LoadNotes();
-                var noteScope = mode == "all" ? exportedMods : list;
+                var noteScope = mode == "list" ? EnabledNames(entries) : exportedMods;
                 var exportNotes = new Dictionary<string, string>(StringComparer.Ordinal);
                 foreach (var n in noteScope) if (store.TryGetValue(n, out var nt) && !string.IsNullOrWhiteSpace(nt)) exportNotes[n] = nt;
                 var noteEntry = zip.CreateEntry("mod_notes.json", CompressionLevel.Optimal);

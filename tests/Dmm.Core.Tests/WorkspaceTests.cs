@@ -183,6 +183,71 @@ public sealed class WorkspaceTests : IDisposable
             Assert.Contains("团队包注释", notesReader.ReadToEnd());
     }
 
+    [Fact]
+    public void ExportAll_PreservesLoadOrderStatesAndRoundTripsThroughReplaceImport()
+    {
+        foreach (var n in new[] { "true_level", "teammate_tracker", "Zeta" })
+        {
+            var dir = Path.Combine(_game, "mods", n);
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, n + ".mod"), "return { version = \"1.0\", packages = {} }");
+        }
+        File.WriteAllText(Path.Combine(_game, "mods", "mod_load_order.txt"),
+            "true_level\nteammate_tracker\n--A La Mode\n--Beta\nAlpha\n");
+
+        var res = JsonDefaults.ToJson(_ws.ExportPack("all"));
+        Assert.Contains("\"ok\": true", res);
+        var file = Directory.EnumerateFiles(_ws.Paths.ExportsDir, "DMM_all_*.zip").Single();
+        string exportedOrder;
+        using (var zip = ZipFile.OpenRead(file))
+        using (var reader = new StreamReader(zip.GetEntry("mod_load_order.txt")!.Open(), Encoding.UTF8))
+            exportedOrder = reader.ReadToEnd();
+        Assert.True(exportedOrder.IndexOf("true_level", StringComparison.Ordinal) < exportedOrder.IndexOf("teammate_tracker", StringComparison.Ordinal));
+        Assert.Contains("--A La Mode", exportedOrder);
+        Assert.Contains("--Beta", exportedOrder);
+        Assert.Contains("--Zeta", exportedOrder); // 未写入清单的已安装 Mod 在导出时补为停用行
+
+        var game2 = Path.Combine(_root, "game2");
+        var data2 = Path.Combine(_root, "data2");
+        Directory.CreateDirectory(Path.Combine(game2, "mods"));
+        Directory.CreateDirectory(Path.Combine(game2, "bundle"));
+        Directory.CreateDirectory(Path.Combine(game2, "binaries", "plugins"));
+        Directory.CreateDirectory(Path.Combine(game2, "tools"));
+        File.WriteAllText(Path.Combine(game2, "bundle", "bundle_database.data"), "patch_999");
+        var ws2 = new Workspace(data2);
+        Assert.True(ws2.SetGameDir(game2));
+        var imported = JsonDefaults.ToJson(ws2.ImportArchive(Path.GetFileName(file), File.ReadAllBytes(file), "auto", listMode: "replace", folderMode: "replace"));
+        Assert.Contains("\"ok\": true", imported);
+        var restored = ws2.ReadLoadOrder().Where(e => e.IsModLike).ToList();
+        Assert.Equal(new[] { "true_level", "teammate_tracker", "A La Mode", "Beta", "Alpha", "Zeta" }, restored.Select(e => e.Name).ToArray());
+        Assert.True(restored.Single(e => e.Name == "true_level").IsEnabled);
+        Assert.True(restored.Single(e => e.Name == "Alpha").IsEnabled);
+        Assert.False(restored.Single(e => e.Name == "A La Mode").IsEnabled);
+        Assert.False(restored.Single(e => e.Name == "Beta").IsEnabled);
+        Assert.False(restored.Single(e => e.Name == "Zeta").IsEnabled);
+    }
+
+    [Fact]
+    public void Import_MergeList_AppliesPackOrderToOverlappingModsAndKeepsLocalExtras()
+    {
+        foreach (var n in new[] { "true_level", "teammate_tracker" })
+        {
+            var dir = Path.Combine(_game, "mods", n);
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, n + ".mod"), "return { version = \"1.0\", packages = {} }");
+        }
+        // 本地顺序原本是反的；包内顺序正确，合并清单后应采用包内相对顺序，同时保留未在包内的本地 Alpha。
+        File.WriteAllText(Path.Combine(_game, "mods", "mod_load_order.txt"), "teammate_tracker\ntrue_level\nAlpha\n");
+        var zip = MakePackZip(new[] { "true_level", "teammate_tracker" }, "true_level\nteammate_tracker\n");
+        var res = JsonDefaults.ToJson(_ws.ImportArchive("pack.zip", zip, "auto", listMode: "merge", folderMode: "keep"));
+        Assert.Contains("\"ok\": true", res);
+        var names = _ws.ReadLoadOrder().Where(e => e.IsModLike).Select(e => e.Name).ToList();
+        Assert.True(names.IndexOf("true_level") < names.IndexOf("teammate_tracker"));
+        Assert.Contains("Alpha", names);
+        Assert.True(_ws.ReadLoadOrder().Single(e => e.Name == "true_level").IsEnabled);
+        Assert.True(_ws.ReadLoadOrder().Single(e => e.Name == "Alpha").IsEnabled);
+    }
+
     private void WriteTestMod(string name, string infoJson)
     {
         var dir = Path.Combine(_game, "mods", name);

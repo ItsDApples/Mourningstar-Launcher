@@ -39,13 +39,13 @@ The import dialog separates **Load Order** and **Mods Folder** into two independ
 
 | Part | Replace | Merge | Keep Existing |
 | --- | --- | --- | --- |
-| Load order | Replace with pack list | Overlapping Mods keep local enabled state, order and notes; only add new local Mods; locally installed but disabled Mods stay disabled | Leave list untouched |
+| Load order | Replace with pack list, preserving the pack's full order and enabled/disabled states | Overlapping Mods keep local enabled state and notes, while their relative order follows the pack list; local-only Mods keep their positions; only missing Mods are added; locally installed but disabled Mods stay disabled | Leave list untouched |
 | Mods folder | Back up, then sync to pack Mods | Overwrite same-name files, keep other local Mods | Write nothing to the game |
 
 - The two choices can be combined freely (for example, replace the list but not the folder, or replace the folder but keep the list).
 - Folder replacement creates a full backup first; self-managed Mods are synced to the library before replacement.
 - Missing folders for enabled entries produce warnings.
-- Export modes: enabled Mods, all Mods, or list-only (`mod_load_order.txt`); the ZIP also contains `mod_notes.json`.
+- Export modes: enabled Mods, all Mods, or list-only (`mod_load_order.txt`); the exported load order preserves the full Mod order (including disabled entries for "all Mods") instead of re-sorting by name; the ZIP also contains `mod_notes.json`.
 - Deleted Mods are not erased: they are moved to `backups/removed_<timestamp>/<name>` for recovery.
 
 ## Backup & Cache Cleanup
