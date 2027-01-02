@@ -175,7 +175,8 @@
     'storage-cleanup': '清理备份与缓存',
     'shader-build': '校验 / 重建着色器缓存',
     'dmf-install': '安装 / 更新 DMF',
-    'dmf-toggle': '启用 / 停用 DMF',
+    'dmf-toggle': '开启 / 关闭 DMF',
+    'dmf-uninstall': '完全卸载 DMF',
     'pack-import': '导入整合包',
     'pack-export': '导出整合包',
     'nexus-download': '下载 Nexus Mod',
@@ -705,8 +706,8 @@
       $('btnBannerInstall').onclick = () => installDmf(false);
     } else {
       el.className = 'dmf-banner warn';
-      el.innerHTML = `<span class="b-text">DMF 组件已安装但尚未启用 —— 游戏目前不会加载任何 Mod。</span>
-        <button class="btn accent" id="btnBannerEnable">启用 DMF</button>`;
+      el.innerHTML = `<span class="b-text">DMF 组件已安装但尚未开启 —— 游戏目前不会加载任何 Mod。</span>
+        <button class="btn accent" id="btnBannerEnable">开启 DMF</button>`;
       $('btnBannerEnable').onclick = () => patchToggle(true);
     }
   }
@@ -1503,22 +1504,45 @@
       ['数据目录', esc(s.dataDir), true],
     ];
     host.innerHTML = rows.map(([k, v]) => `<div><span class="k">${esc(k)}</span><span class="v">${v}</span></div>`).join('');
+    const mainBtn = $('btnInstallDmf');
+    if (mainBtn) {
+      mainBtn.textContent = dmf.installed ? (patch.patched ? '关闭' : '开启') : '安装';
+      mainBtn.disabled = !s.gameDirValid;
+    }
+    const uninstallBtn = $('btnOverwriteDmf');
+    if (uninstallBtn) {
+      uninstallBtn.textContent = '卸载 DMF';
+      uninstallBtn.classList.toggle('hidden', !dmf.installed);
+    }
     const sim = $('simState'); if (sim) sim.textContent = s.simulatedGameRunning ? '当前：模拟运行中' : '';
   }
 
   async function installDmf(force) {
     const ok = await modal({ title: force ? '覆盖安装 DMF' : '安装 DMF 组件', text: force ? '用内置组件覆盖游戏目录里的 DMF，旧文件会先备份到备份目录。继续？' : '把内置 DMF 组件释放到游戏目录并启用 Mod 加载；被替换的同名文件先备份。继续？', okText: force ? '覆盖安装' : '安装' });
     if (!ok) return;
-    try { const r = await withActivity('dmf-install', force ? '正在覆盖安装 DMF…' : '正在安装 / 启用 DMF…', () => rpc('install_dmf', { force })); toast(r.message || (r.ok ? '完成' : r.error || '失败'), r.ok ? 'ok' : 'err'); await refreshAll(false); }
+    try { const r = await withActivity('dmf-install', force ? '正在覆盖安装 DMF…' : '正在安装 DMF…', () => rpc('install_dmf', { force })); toast(r.message || (r.ok ? '完成' : r.error || '失败'), r.ok ? 'ok' : 'err'); await refreshAll(false); }
     catch (e) { showErr(e); }
   }
   async function patchToggle(enable) {
     if (!enable) {
-      const ok = await modal({ title: '停用 Mod 系统', text: '将还原 bundle 数据库并重命名自动装载插件，游戏回到未装 Mod 的原版状态。组件文件保留，可随时点「安装 / 启用 DMF」重新启用。继续？', okText: '停用', danger: true });
+      const ok = await modal({ title: '关闭 DMF', text: '将还原 bundle 数据库并关闭 DMF 自动装载，游戏回到未加载 Mod 的状态。DMF 组件文件仍保留，可随时点「开启」重新启用。此操作不会卸载 DMF。继续？', okText: '关闭', danger: true });
       if (!ok) return;
     }
-    try { const r = await withActivity('dmf-toggle', enable ? '正在启用 Mod 系统…' : '正在停用 Mod 系统…', () => rpc('patch_toggle', { enable })); toast(r.ok ? (r.output || (enable ? 'DMF 已启用' : 'DMF 已停用')) : (r.error || '操作失败'), r.ok ? 'ok' : 'err'); await refreshAll(false); }
+    try { const r = await withActivity('dmf-toggle', enable ? '正在开启 DMF…' : '正在关闭 DMF…', () => rpc('patch_toggle', { enable })); toast(r.ok ? (r.output || (enable ? 'DMF 已开启' : 'DMF 已关闭')) : (r.error || '操作失败'), r.ok ? 'ok' : 'err'); await refreshAll(false); }
     catch (e) { showErr(e); }
+  }
+  async function uninstallDmf() {
+    const ok = await modal({
+      title: '完全卸载 DMF',
+      text: '将执行以下操作：\n\n• 还原 bundle 数据库并关闭 Mod 加载\n• 删除 mods\\base 与 mods\\dmf 整个目录\n• 删除 tools\\dtkit-patch.exe\n• 删除 binaries\\plugins\\_dt_mod_autopatch.dll（含 .off）\n• 清理残留的 .patch_999 补丁文件\n\n你自己安装的其他 Mod 和加载清单会保留。此操作不可撤销，继续？',
+      okText: '完全卸载', danger: true,
+    });
+    if (!ok) return;
+    try {
+      const r = await withActivity('dmf-uninstall', '正在完全卸载 DMF…', () => rpc('uninstall_dmf'));
+      toast(r.message || (r.ok ? 'DMF 已完全卸载' : (r.error || '卸载失败')), r.ok ? 'ok' : 'err');
+      await refreshAll(false);
+    } catch (e) { showErr(e); }
   }
   async function chooseGameDir() {
     try {
@@ -2363,9 +2387,12 @@
       try { const r = await rpc('set_game_dir', { path: e.target.value.trim() }); if (!r.ok) { toast('目录无效：需包含 bundle 或 Mods', 'err'); return; } toast('游戏目录已更新', 'ok'); await refreshAll(false); }
       catch (err) { showErr(err); }
     });
-    $('btnInstallDmf').onclick = () => installDmf(false);
-    $('btnOverwriteDmf').onclick = () => installDmf(true);
-    $('btnDisableDmf').onclick = () => patchToggle(false);
+    $('btnInstallDmf').onclick = () => {
+      const st = state.status || {}; const dmf = st.dmf || {}; const patch = st.patch || {};
+      if (!dmf.installed) return installDmf(false);
+      return patchToggle(!patch.patched);
+    };
+    $('btnOverwriteDmf').onclick = () => uninstallDmf();
     $('btnSimOn').onclick = async () => { try { const r = await rpc('simulate_game', { running: true }); toast(r.ok ? '已开启模拟游戏运行' : (r.error || '失败'), r.ok ? 'ok' : 'err'); await refreshStatusOnly(); } catch (e) { showErr(e); } };
     $('btnSimOff').onclick = async () => { try { const r = await rpc('simulate_game', { running: false }); toast(r.ok ? '已停止模拟' : (r.error || '失败'), r.ok ? 'ok' : 'err'); await refreshStatusOnly(); } catch (e) { showErr(e); } };
     $('btnShaderBuild').onclick = buildShaderCache;

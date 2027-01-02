@@ -143,6 +143,36 @@ public sealed class WorkspaceTests : IDisposable
     }
 
     [Fact]
+    public void Dmf_UninstallRemovesAllComponentsAndPatchFilesButKeepsUserMods()
+    {
+        var payload = Path.Combine(_root, "payload-uninstall");
+        foreach (var rel in Constants.DmfRequiredFiles)
+        {
+            var path = Path.Combine(payload, rel);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, rel.EndsWith(".exe") || rel.EndsWith(".dll") ? "placeholder" : "-- placeholder");
+        }
+        File.WriteAllText(Path.Combine(payload, "VERSION.txt"), "master 2026-08-19");
+        _ws.PayloadDir = payload;
+        var db = Path.Combine(_game, "bundle", "bundle_database.data");
+        File.WriteAllText(db, "vanilla database", Encoding.ASCII);
+        Assert.Contains("\"ok\": true", JsonDefaults.ToJson(_ws.InstallDmf()));
+        File.WriteAllText(Path.Combine(_game, "mods", "dmf", "extra_settings.dat"), "user dmf data");
+        File.WriteAllText(Path.Combine(_game, "bundle", "9ba626afa44a3aa3.patch_999"), "leftover patch");
+
+        var result = JsonDefaults.ToJson(_ws.UninstallDmf());
+        Assert.Contains("\"ok\": true", result);
+        Assert.False(Directory.Exists(Path.Combine(_game, "mods", "dmf")));
+        Assert.False(Directory.Exists(Path.Combine(_game, "mods", "base")));
+        Assert.False(File.Exists(Path.Combine(_game, "tools", "dtkit-patch.exe")));
+        Assert.False(File.Exists(Path.Combine(_game, "binaries", "plugins", "_dt_mod_autopatch.dll")));
+        Assert.False(File.Exists(Path.Combine(_game, "bundle", "9ba626afa44a3aa3.patch_999")));
+        Assert.Equal("vanilla database", File.ReadAllText(db));
+        Assert.True(Directory.Exists(Path.Combine(_game, "mods", "Alpha")));
+        Assert.False(_ws.GetDmfState().Installed);
+    }
+
+    [Fact]
     public void Import_ModsOnlyKeepsExistingOrderAndAddsNewModDisabled()
     {
         using var ms = new MemoryStream();

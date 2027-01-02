@@ -310,6 +310,7 @@ internal static class Program
         "get_dmf" => ws.GetDmfState(),
         "install_dmf" => ws.InstallDmf(Bool(p, "force", false)),
         "patch_toggle" => ws.ToggleDmfPatch(Bool(p, "enable", true)),
+        "uninstall_dmf" => ws.UninstallDmf(),
         "launch_game" => ws.LaunchGame(),
         "launch_official_launcher" => ws.LaunchOfficialLauncher(),
         "performance_tools_state" => ws.GetPerformanceToolsState(),

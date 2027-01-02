@@ -139,11 +139,32 @@ public sealed partial class Workspace
         return new { patched, toolExists = File.Exists(tool), toolPath = tool, databaseExists = File.Exists(db) };
     }
 
-    public object RunPatchInternal(string action)
+    private bool BundleDatabaseContainsPatchMarker(string db)
+    {
+        try
+        {
+            if (!File.Exists(db)) return false;
+            using var fs = File.OpenRead(db);
+            var len = (int)Math.Min(fs.Length, 64L * 1024 * 1024);
+            var buf = new byte[len];
+            var read = 0;
+            while (read < len) { var n = fs.Read(buf, read, len - read); if (n <= 0) break; read += n; }
+            return Encoding.ASCII.GetString(buf, 0, read).Contains("patch_999", StringComparison.Ordinal);
+        }
+        catch { return false; }
+    }
+
+    public object RunPatchInternal(string action) => RunPatchCommand(action).Payload;
+
+    private (bool Ok, string Error, object Payload) RunPatchCommand(string action)
     {
         var dir = GameDir ?? "";
         var tool = Path.Combine(dir, "tools", "dtkit-patch.exe");
-        if (!File.Exists(tool)) return new { ok = false, error = "未找到 tools\\dtkit-patch.exe，无法操作 DMF 组件" };
+        if (!File.Exists(tool))
+        {
+            var err = "未找到 tools\\dtkit-patch.exe，无法操作 DMF 组件";
+            return (false, err, new { ok = false, error = err });
+        }
         try
         {
             var psi = new ProcessStartInfo(tool)
@@ -157,13 +178,101 @@ public sealed partial class Workspace
             using var p = Process.Start(psi)!;
             var stdout = p.StandardOutput.ReadToEnd();
             var stderr = p.StandardError.ReadToEnd();
-            if (!p.WaitForExit(120000)) { try { p.Kill(true); } catch { } return new { ok = false, error = "dtkit-patch 执行超时" }; }
+            if (!p.WaitForExit(120000))
+            {
+                try { p.Kill(true); } catch { }
+                var err = "dtkit-patch 执行超时";
+                return (false, err, new { ok = false, error = err });
+            }
             var output = (stdout.Length > 0 ? stdout : stderr);
             if (output.Length > 600) output = output[^600..];
-            return new { ok = p.ExitCode == 0, returncode = p.ExitCode, output, patched = GetPatchState() };
+            return (p.ExitCode == 0, p.ExitCode == 0 ? "" : $"dtkit-patch 返回错误码 {p.ExitCode}",
+                new { ok = p.ExitCode == 0, returncode = p.ExitCode, output, patched = GetPatchState() });
         }
-        catch (Exception ex) { return new { ok = false, error = ex.Message }; }
+        catch (Exception ex) { return (false, ex.Message, new { ok = false, error = ex.Message }); }
     }
 
     public object ToggleDmfPatch(bool enable) => WithWriteGuard<object>(() => enable ? RunPatchInternal("--patch") : RunPatchInternal("--unpatch"));
+
+    /// <summary>
+    /// 完全卸载 DMF：先还原游戏 Mod 补丁，再删除 DMF 组件、加载器、补丁工具、自动装载插件和残留 patch_999 文件。
+    /// 用户自己的其他 Mod 与加载清单保留。
+    /// </summary>
+    public object UninstallDmf() => WithWriteGuard<object>(() =>
+    {
+        lock (_gate)
+        {
+            if (!GameDirValid) return (object)new { ok = false, error = "未设置正确的游戏目录，请先到「设置」页指定" };
+            var dir = GameDir!;
+            var db = Path.Combine(dir, "bundle", "bundle_database.data");
+            var tool = Path.Combine(dir, "tools", "dtkit-patch.exe");
+            if (BundleDatabaseContainsPatchMarker(db))
+            {
+                if (!File.Exists(tool))
+                    return new { ok = false, error = "检测到 Mod 补丁仍在生效，但 tools\\dtkit-patch.exe 已缺失，无法还原数据库；请先用 Steam 验证游戏完整性后重试" };
+                var unpatch = RunPatchCommand("--unpatch");
+                if (!unpatch.Ok)
+                    return new { ok = false, error = "还原 Mod 系统补丁失败，已保留 DMF 文件以便重试：" + unpatch.Error };
+                if (BundleDatabaseContainsPatchMarker(db))
+                    return new { ok = false, error = "还原后 bundle 数据库仍含 patch_999 标记，已停止卸载；请用 Steam 验证游戏完整性后重试" };
+            }
+
+            var removed = new List<string>();
+            var errors = new List<string>();
+            void RemoveTarget(string rel)
+            {
+                var full = Path.Combine(dir, rel.Replace('/', Path.DirectorySeparatorChar));
+                try
+                {
+                    if (Directory.Exists(full))
+                    {
+                        Directory.Delete(full, true);
+                        removed.Add(rel + "/");
+                    }
+                    else if (File.Exists(full))
+                    {
+                        File.Delete(full);
+                        removed.Add(rel);
+                    }
+                }
+                catch (Exception ex) { errors.Add($"{rel}: {ex.Message}"); }
+            }
+            RemoveTarget("mods/base");
+            RemoveTarget("mods/dmf");
+            RemoveTarget("tools/dtkit-patch.exe");
+            RemoveTarget("binaries/plugins/_dt_mod_autopatch.dll");
+            RemoveTarget("binaries/plugins/_dt_mod_autopatch.dll.off");
+
+            var bundleDir = Path.Combine(dir, "bundle");
+            if (Directory.Exists(bundleDir))
+            {
+                foreach (var patchFile in Directory.EnumerateFiles(bundleDir, "*.patch_999"))
+                {
+                    try { File.Delete(patchFile); removed.Add("bundle/" + Path.GetFileName(patchFile)); }
+                    catch (Exception ex) { errors.Add($"bundle/{Path.GetFileName(patchFile)}: {ex.Message}"); }
+                }
+            }
+            var toolsDir = Path.Combine(dir, "tools");
+            try
+            {
+                if (Directory.Exists(toolsDir) && !Directory.EnumerateFileSystemEntries(toolsDir).Any())
+                    Directory.Delete(toolsDir, false);
+            }
+            catch { }
+
+            var st = GetDmfState();
+            var patch = GetPatchState();
+            return errors.Count == 0
+                ? (object)new
+                {
+                    ok = true, message = $"DMF 已完全卸载（移除 {removed.Count} 个文件 / 目录，已还原 Mod 系统补丁）",
+                    removed, state = st, patch,
+                }
+                : new
+                {
+                    ok = false, error = "DMF 卸载未完成：" + string.Join("；", errors),
+                    removed, errors, state = st, patch,
+                };
+        }
+    });
 }
