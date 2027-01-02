@@ -811,6 +811,7 @@ public sealed class WorkspaceTests : IDisposable
         Assert.Contains("\"countryCode\": \"CN\"", checkedJson);
         Assert.Contains("\"useAccelerated\": true", checkedJson);
         Assert.Contains("\"downloadRoute\": \"accelerated\"", checkedJson);
+        Assert.Contains("\"hunshUrl\": \"https://gh.api.99988866.xyz/https://github.com/", checkedJson);
         var started = JsonDefaults.ToJson(_ws.StartLauncherUpdateDownload(false));
         Assert.Contains("\"started\": true", started);
         string statusJson = "";
@@ -825,6 +826,49 @@ public sealed class WorkspaceTests : IDisposable
         Assert.Contains("\"error\": \"\"", statusJson);
         Assert.Contains("\"sha256\": \"" + sha + "\"", statusJson);
         Assert.True(File.Exists(Path.Combine(_data, "updates", "Mourningstar_v9.9.9_x64-setup.exe")));
+    }
+
+    [Fact]
+    public async Task LauncherUpdate_DownloadSpeedTestUsesFastestRoute()
+    {
+        var bytes = Encoding.UTF8.GetBytes("fast-route-installer-payload");
+        var sha = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+        var api = JsonDefaults.ToJson(new
+        {
+            schemaVersion = 1,
+            version = "9.9.9",
+            tag = "v9.9.9",
+            name = "Mourningstar Launcher v9.9.9",
+            channel = "stable",
+            platform = "windows",
+            architecture = "x64",
+            publishedAt = "2027-01-01T00:00:00Z",
+            releaseUrl = "https://github.com/ItsDApples/Mourningstar-Launcher/releases/tag/v9.9.9",
+            releaseNotes = "Test release notes",
+            releaseNotesUrl = "https://example.test/releases",
+            generatedAt = "2027-01-01T00:00:00Z",
+            download = new
+            {
+                name = "Mourningstar_v9.9.9_x64-setup.exe",
+                size = bytes.Length,
+                sha256 = sha,
+                directUrl = "https://github.com/ItsDApples/Mourningstar-Launcher/releases/download/v9.9.9/Mourningstar_v9.9.9_x64-setup.exe",
+                acceleratedUrl = "https://gh-proxy.com/https://github.com/ItsDApples/Mourningstar-Launcher/releases/download/v9.9.9/Mourningstar_v9.9.9_x64-setup.exe",
+            },
+        });
+        _ws.UpdateHandler = new FakeLauncherUpdateHandler(api, bytes, "/api/v1/stable/latest.json", "gh.api.99988866.xyz", 250);
+        _ws.UpdateCountryCodeOverride = "US";
+        Assert.Contains("\"ok\": true", JsonDefaults.ToJson(_ws.CheckLauncherUpdate()));
+        Assert.Contains("\"started\": true", JsonDefaults.ToJson(_ws.StartLauncherUpdateDownload()));
+        string statusJson = "";
+        for (var i = 0; i < 200; i++)
+        {
+            await Task.Delay(20);
+            statusJson = JsonDefaults.ToJson(_ws.GetLauncherUpdateDownloadStatus());
+            if (statusJson.Contains("\"running\": false")) break;
+        }
+        Assert.Contains("\"ready\": true", statusJson);
+        Assert.Contains("\"lastUrl\": \"https://gh.api.99988866.xyz/https://github.com/", statusJson);
     }
 
     [Fact]
@@ -881,13 +925,20 @@ public sealed class WorkspaceTests : IDisposable
         private readonly string _api;
         private readonly byte[] _bytes;
         private readonly string _apiPath;
-        public FakeLauncherUpdateHandler(string api, byte[] bytes, string apiPath = "/api/v1/stable/latest.json") { _api = api; _bytes = bytes; _apiPath = apiPath; }
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        private readonly string _fastHost;
+        private readonly int _slowDelayMs;
+        public FakeLauncherUpdateHandler(string api, byte[] bytes, string apiPath = "/api/v1/stable/latest.json", string fastHost = "", int slowDelayMs = 0)
+        {
+            _api = api; _bytes = bytes; _apiPath = apiPath; _fastHost = fastHost; _slowDelayMs = slowDelayMs;
+        }
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var url = request.RequestUri!.ToString();
             if (url.EndsWith(_apiPath, StringComparison.OrdinalIgnoreCase))
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(_api, Encoding.UTF8, "application/json") });
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(_bytes) });
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(_api, Encoding.UTF8, "application/json") };
+            if (_slowDelayMs > 0 && !request.RequestUri.Host.Equals(_fastHost, StringComparison.OrdinalIgnoreCase))
+                await Task.Delay(_slowDelayMs, cancellationToken);
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(_bytes) };
         }
     }
 }

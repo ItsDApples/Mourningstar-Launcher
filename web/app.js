@@ -1238,14 +1238,13 @@
     else if (info) {
       if (!info.ok) text = '检查失败：' + (info.error || '请稍后重试');
       else if (info.available) {
-        const route = info.useAccelerated ? '加速镜像' : 'GitHub 直链';
-        text = `发现新${label}版本 v${info.latestVersion}（当前 v${info.currentVersion}）· 下载线路：${route}${info.countryCode ? `（IP 地区 ${info.countryCode}）` : ''}`;
+        text = `发现新${label}版本 v${info.latestVersion}（当前 v${info.currentVersion}）· 下载时自动测速选择最快线路`;
       }
       else if (info.latestVersion) text = `已是最新${label}版本（v${info.currentVersion || info.latestVersion}）`;
       else text = `${label}渠道暂无可用版本（当前 v${info.currentVersion || ''}）`;
     }
     if (dl) {
-      if (dl.running) text = `正在下载启动器更新 v${dl.version || ''}… ${dl.percent || 0}%`;
+      if (dl.running) text = `${dl.stage || '正在下载启动器更新'} v${dl.version || ''}… ${dl.percent || 0}%`;
       else if (dl.cancelled) text = '已取消下载启动器更新';
       else if (dl.error) text = '下载失败：' + dl.error;
       else if (dl.ready) text = `更新 v${dl.version || ''} 已下载并通过 SHA-256 校验，可安装`;
@@ -1266,7 +1265,7 @@
     root.innerHTML = `<div class="modal-box launcher-update-modal">
       <h3>发现启动器新${esc(label)}版本 v${esc(info.latestVersion || '')}</h3>
       <div class="lu-versions"><span class="ver-chip">当前 v${esc(info.currentVersion || '')}</span><span class="update-arrow">→</span><span class="ver-chip new">最新 v${esc(info.latestVersion || '')}</span><span class="ver-chip">${esc(label)}</span>${info.publishedAt ? `<span class="lm">发布于 ${esc(fmtTime(info.publishedAt))}</span>` : ''}</div>
-      <div class="lu-route">下载线路：${info.useAccelerated ? '加速镜像（中国网络）' : 'GitHub 官方直链'}${info.countryCode ? ` · IP 地区 ${esc(info.countryCode)}` : ' · 未能识别地区，默认直链并在失败时回退加速镜像'}</div>
+      <div class="lu-route">下载线路：开始下载时自动测速，在 GitHub 直链、gh-proxy.com、gh.api.99988866.xyz 中选择最快线路；失败自动回退其他线路。</div>
       <div class="lu-notes">${esc(notes || '该版本没有提供更新说明。')}</div>
       <div class="modal-actions">
         <button class="btn" id="luLater">稍后</button>
@@ -1383,7 +1382,9 @@
         }
         const pct = Number.isFinite(st.percent) ? st.percent : 0;
         const sizeDetail = st.total ? `${fmtBytes(st.downloaded || 0)} / ${fmtBytes(st.total)}` : '';
-        updateActivity('launcher-update', `正在下载启动器更新 v${st.version || info.latestVersion}… ${pct}%`, pct, sizeDetail || (st.running ? '正在下载安装包' : '正在校验安装包'));
+        const stage = st.stage || (st.running ? '正在下载安装包' : '正在校验安装包');
+        const label = st.stage ? `启动器更新 v${st.version || info.latestVersion}：${st.stage}` : `正在下载启动器更新 v${st.version || info.latestVersion}… ${pct}%`;
+        updateActivity('launcher-update', label, pct, sizeDetail || stage);
         if (!st.running) break;
       }
       if (task.cancelRequested) {

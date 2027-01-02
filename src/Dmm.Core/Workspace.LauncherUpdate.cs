@@ -9,6 +9,7 @@ namespace Dmm.Core;
 public sealed partial class Workspace
 {
     private const string LauncherUpdateApiBase = "https://itsdapples.github.io/Mourningstar-Launcher/api/v1";
+    private const string HunshProxyPrefix = "https://gh.api.99988866.xyz/";
     public HttpMessageHandler? UpdateHandler { get; set; }
     public string? UpdateCountryCodeOverride { get; set; }
 
@@ -27,6 +28,7 @@ public sealed partial class Workspace
         public string Sha256 { get; set; } = "";
         public string DirectUrl { get; set; } = "";
         public string AcceleratedUrl { get; set; } = "";
+        public string HunshUrl { get; set; } = "";
     }
 
     private sealed class LauncherUpdateDownloadJob
@@ -41,6 +43,7 @@ public sealed partial class Workspace
         public string FileName { get; set; } = "";
         public string Sha256 { get; set; } = "";
         public string LastUrl { get; set; } = "";
+        public string Stage { get; set; } = "";
         public bool Cancelled { get; set; }
         public CancellationTokenSource? CancelSource { get; set; }
     }
@@ -78,7 +81,8 @@ public sealed partial class Workspace
         var host = uri.Host.ToLowerInvariant();
         var allowed = host == "github.com" || host.EndsWith(".github.com", StringComparison.Ordinal)
             || host.EndsWith(".githubusercontent.com", StringComparison.Ordinal)
-            || host == "gh-proxy.com" || host.EndsWith(".gh-proxy.com", StringComparison.Ordinal);
+            || host == "gh-proxy.com" || host.EndsWith(".gh-proxy.com", StringComparison.Ordinal)
+            || host == "gh.api.99988866.xyz";
         if (!allowed) return false;
         parsed = uri;
         return true;
@@ -198,6 +202,10 @@ public sealed partial class Workspace
                 return new { ok = false, error = "更新直链不在允许的 GitHub 域名下", currentVersion = current };
             if (!string.IsNullOrWhiteSpace(acceleratedUrl) && !IsAllowedLauncherUpdateUrl(acceleratedUrl, out _))
                 acceleratedUrl = "";
+            var hunshUrl = "";
+            if (Uri.TryCreate(directUrl, UriKind.Absolute, out var directUri)
+                && directUri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase))
+                hunshUrl = HunshProxyPrefix + directUrl;
             var info = new LauncherReleaseInfo
             {
                 Version = version,
@@ -213,6 +221,7 @@ public sealed partial class Workspace
                 Sha256 = sha,
                 DirectUrl = directUrl,
                 AcceleratedUrl = acceleratedUrl,
+                HunshUrl = hunshUrl,
             };
             lock (_launcherUpdateGate) _launcherUpdateInfo = info;
             var available = CompareLauncherVersions(version, current) > 0;
@@ -225,7 +234,8 @@ public sealed partial class Workspace
                 name = info.Name, tag = info.Tag, channel = info.Channel, platform = "windows", architecture = "x64",
                 publishedAt = info.PublishedAt, releaseUrl = info.ReleaseUrl, releaseNotes = info.ReleaseNotes,
                 releaseNotesUrl = info.ReleaseNotesUrl, generatedAt,
-                download = new { name = fileName, size, sha256 = sha, directUrl, acceleratedUrl },
+                download = new { name = fileName, size, sha256 = sha, directUrl, acceleratedUrl, hunshUrl },
+                routeMode = "speedtest",
                 countryCode, useAccelerated,
                 downloadRoute = useAccelerated ? "accelerated" : "direct",
                 checkedAt = IsoNow(),
@@ -234,7 +244,7 @@ public sealed partial class Workspace
         catch (Exception ex) { return new { ok = false, error = "检查启动器更新失败：" + ex.Message, currentVersion = current }; }
     }
 
-    /// <summary>开始后台下载启动器安装包；先选主线路，失败自动回退另一线路，完成后校验大小与 SHA-256。</summary>
+    /// <summary>开始后台下载启动器安装包；每次下载前测速所有线路，选择最快可用线路，失败自动回退，完成后校验大小与 SHA-256。</summary>
     public object StartLauncherUpdateDownload(bool accelerated = false)
     {
         LauncherReleaseInfo info;
@@ -254,14 +264,82 @@ public sealed partial class Workspace
             job.CancelSource = new CancellationTokenSource();
             _launcherUpdateDownload = job;
         }
-        var primary = accelerated && !string.IsNullOrWhiteSpace(info.AcceleratedUrl) ? info.AcceleratedUrl : info.DirectUrl;
-        var fallback = accelerated ? info.DirectUrl : info.AcceleratedUrl;
         var token = job.CancelSource.Token;
-        _ = Task.Run(() => DownloadLauncherUpdate(info, job, primary, fallback, token));
+        _ = Task.Run(() => DownloadLauncherUpdate(info, job, token));
         return new { ok = true, started = true, running = true, jobId = job.JobId, version = info.Version, fileName = info.DownloadName };
     }
 
-    private void DownloadLauncherUpdate(LauncherReleaseInfo info, LauncherUpdateDownloadJob job, string primaryUrl, string fallbackUrl, CancellationToken token)
+    private sealed class LauncherRouteProbe
+    {
+        public string Url { get; set; } = "";
+        public string Label { get; set; } = "";
+        public bool Ok { get; set; }
+        public long Bytes { get; set; }
+        public double Speed { get; set; }
+        public long ElapsedMs { get; set; }
+    }
+
+    private static List<(string Url, string Label)> GetLauncherRouteCandidates(LauncherReleaseInfo info)
+    {
+        var list = new List<(string Url, string Label)>();
+        void Add(string? url, string label)
+        {
+            if (string.IsNullOrWhiteSpace(url)) return;
+            if (list.Any(x => x.Url.Equals(url, StringComparison.OrdinalIgnoreCase))) return;
+            list.Add((url!, label));
+        }
+        Add(info.DirectUrl, "GitHub 直链");
+        Add(info.AcceleratedUrl, "gh-proxy.com");
+        Add(info.HunshUrl, "gh.api.99988866.xyz");
+        return list;
+    }
+
+    private LauncherRouteProbe ProbeLauncherRoute(string url, string label, CancellationToken token)
+    {
+        var probe = new LauncherRouteProbe { Url = url, Label = label };
+        var sw = Stopwatch.StartNew();
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+            timeout.CancelAfter(TimeSpan.FromSeconds(5));
+            using var client = CreateLauncherUpdateClient(TimeSpan.FromSeconds(7));
+            using var req = new HttpRequestMessage(HttpMethod.Get, url);
+            req.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(0, 262143);
+            req.Headers.TryAddWithoutValidation("Accept-Encoding", "identity");
+            using var resp = client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, timeout.Token).GetAwaiter().GetResult();
+            if (!resp.IsSuccessStatusCode)
+            {
+                probe.ElapsedMs = Math.Max(1, sw.ElapsedMilliseconds);
+                return probe;
+            }
+            using var stream = resp.Content.ReadAsStream(timeout.Token);
+            var buffer = new byte[65536];
+            long total = 0;
+            while (total < 262144)
+            {
+                var read = stream.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, 262144 - total)), timeout.Token)
+                    .AsTask().GetAwaiter().GetResult();
+                if (read <= 0) break;
+                total += read;
+            }
+            sw.Stop();
+            probe.Bytes = total;
+            probe.ElapsedMs = Math.Max(1, sw.ElapsedMilliseconds);
+            var contentLength = resp.Content.Headers.ContentLength;
+            probe.Ok = total >= 8192 || (total > 0 && contentLength.HasValue && total == contentLength.Value);
+            probe.Speed = probe.Ok ? total / Math.Max(0.001, sw.Elapsed.TotalSeconds) : 0;
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        catch
+        {
+            probe.ElapsedMs = Math.Max(1, sw.ElapsedMilliseconds);
+            probe.Ok = false;
+            probe.Speed = 0;
+        }
+        return probe;
+    }
+
+    private void DownloadLauncherUpdate(LauncherReleaseInfo info, LauncherUpdateDownloadJob job, CancellationToken token)
     {
         var tmp = Path.Combine(Paths.DataDir, "updates", info.DownloadName + "." + job.JobId + ".part");
         try
@@ -275,15 +353,36 @@ public sealed partial class Workspace
                 lock (_launcherUpdateGate) { job.Running = false; job.ReadyPath = finalPath; job.Downloaded = info.DownloadSize; }
                 return;
             }
+            var candidates = GetLauncherRouteCandidates(info);
+            lock (_launcherUpdateGate) { job.Stage = "正在测速下载线路…"; job.Error = null; job.LastUrl = ""; }
+            var probeTasks = candidates.Select(c => Task.Run(() => ProbeLauncherRoute(c.Url, c.Label, token))).ToArray();
+            var probes = Task.WhenAll(probeTasks).GetAwaiter().GetResult();
+            token.ThrowIfCancellationRequested();
+            var orderedRoutes = probes
+                .OrderByDescending(p => p.Ok)
+                .ThenByDescending(p => p.Speed)
+                .ThenBy(p => p.ElapsedMs)
+                .Select(p => (p.Url, p.Label))
+                .ToList();
+            var probeSucceeded = probes.Any(p => p.Ok);
             Exception? lastError = null;
-            var urls = new[] { primaryUrl, fallbackUrl }.Where(u => !string.IsNullOrWhiteSpace(u)).Distinct(StringComparer.OrdinalIgnoreCase);
-            foreach (var url in urls)
+            for (var routeIndex = 0; routeIndex < orderedRoutes.Count; routeIndex++)
             {
+                var url = orderedRoutes[routeIndex].Url;
+                var routeLabel = orderedRoutes[routeIndex].Label;
                 token.ThrowIfCancellationRequested();
                 try
                 {
                     if (!IsAllowedLauncherUpdateUrl(url, out _)) throw new IOException("下载地址不在允许的域名下");
                     try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+                    lock (_launcherUpdateGate)
+                    {
+                        job.Stage = probeSucceeded
+                            ? (routeIndex == 0 ? $"测速完成，使用最快线路：{routeLabel}" : $"正在回退线路：{routeLabel}")
+                            : $"测速失败，尝试线路：{routeLabel}";
+                        job.LastUrl = url;
+                        job.Error = null;
+                    }
                     using (var client = CreateLauncherUpdateClient(TimeSpan.FromMinutes(30)))
                     using (var resp = client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, token).GetAwaiter().GetResult())
                     {
@@ -318,6 +417,7 @@ public sealed partial class Workspace
                     {
                         job.Running = false; job.ReadyPath = finalPath; job.Downloaded = info.DownloadSize;
                         job.Sha256 = actualSha; job.Error = null;
+                        job.Stage = "下载完成，已通过 SHA-256 校验";
                     }
                     return;
                 }
@@ -378,7 +478,7 @@ public sealed partial class Workspace
                 ok = true, jobId = job.JobId, running = job.Running, downloaded = job.Downloaded, total = job.Total, percent,
                 ready = !job.Running && !string.IsNullOrWhiteSpace(job.ReadyPath) && File.Exists(job.ReadyPath),
                 readyPath = job.ReadyPath ?? "", version = job.Version, fileName = job.FileName, sha256 = job.Sha256,
-                error = job.Error ?? "", lastUrl = job.LastUrl, cancelled = job.Cancelled,
+                error = job.Error ?? "", lastUrl = job.LastUrl, stage = job.Stage ?? "", cancelled = job.Cancelled,
             };
         }
     }
